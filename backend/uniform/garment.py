@@ -92,6 +92,37 @@ def garment_region(person: np.ndarray, pose: PoseModel | None) -> tuple[int, int
     return (*_fallback(h, w), "fallback")
 
 
+def torso_band(person: np.ndarray, kp: np.ndarray | None) -> tuple[int, int, int, int] | None:
+    """crop_mode torso_band, any posture: the TRAINED torso band re-anchored on the person's own keypoints.
+
+    classifier.upper_body_box (12-55 % of a standing, full-body box; what v0.2.0 was trained on) runs from the
+    collar to just below the hips: shoulders sit at ~19 % and hips at ~50 % of a standing box, so the band starts
+    0.20 torso-lengths above the shoulders and ends 0.17 torso-lengths below the hips, arms included. Seated,
+    leaning, bending, rear-facing and waist-up (counter / frame edge) people have no such box, so the same band is
+    cut from where their shoulders and hips actually are. Needs both shoulders, or a shoulder and a hip (the
+    torso's position); None otherwise - the shirt cannot be located."""
+    if kp is None:
+        return None
+    h, w = person.shape[:2]
+    vis = kp[:, 2] >= KP_CONF
+    sh = [kp[i, :2] for i in (L_SH, R_SH) if vis[i]]
+    hips = [kp[i, :2] for i in (L_HIP, R_HIP) if vis[i]]
+    if not sh or len(sh) + len(hips) < 2:
+        return None
+    top = float(min(p[1] for p in sh))
+    sw = float(abs(sh[0][0] - sh[1][0])) if len(sh) == 2 else 0.0
+    if hips:
+        torso = max(float(np.mean([p[1] for p in hips])) - top, 1.0)
+    else:                                             # hips hidden (counter / table / frame edge)
+        torso = max(1.4 * sw, 0.35 * h)
+    cx = float(np.mean([p[0] for p in sh]))
+    xs = [p[0] for p in sh] + [kp[i, 0] for i in (L_EL, R_EL) if vis[i]]
+    half = max(1.1 * max(abs(x - cx) for x in xs), 0.35 * torso, 0.65 * sw)
+    box = (max(0, int(cx - half)), max(0, int(top - 0.20 * torso)),
+           min(w, int(cx + half)), min(h, int(top + 1.17 * torso)))
+    return box if box[2] - box[0] >= 8 and box[3] - box[1] >= 8 else None
+
+
 def prepare(crop: np.ndarray, size: int = SIZE) -> np.ndarray:
     """Aspect-ratio-preserving resize into a size x size square (grey padding) - no stretching of the stripes."""
     h, w = crop.shape[:2]

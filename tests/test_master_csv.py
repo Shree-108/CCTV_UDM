@@ -66,7 +66,7 @@ def test_three_videos_append_to_one_file(client, real_model, one_uniform, master
         assert [x["img name"] for x in part] == [m["image_filename"] for m in man]
         assert [x["Time Stamp"] for x in part] == [m["video_timestamp_hhmmss"][:8] for m in man]
         assert all(x["confidence score"] == "92.5%" for x in part)
-        assert all(x["remark (Example)"] == "Person 1 detected wearing the designated uniform shirt." for x in part)
+        assert all(x["remark (Example)"] == "Person 1 is wearing the prescribed uniform (black-and-white vertical stripes)." for x in part)
     stores = [r[0] for r in body]
     dates = [r[1] for r in body]
     assert stores == ["store id 21"] * 4 + ["STORE-002"] * 4 + [""] * 4      # unknown store stays blank
@@ -242,8 +242,8 @@ def test_navigation_is_result_oriented_and_routes_are_kept():
     hidden = [h for _, hid, body in groups if hid for h in re.findall(r"href: '([^']+)'", body)]
     # no "/s3-upload": the separate admin S3 Upload page was removed; the Card ID is chosen when starting an
     # analysis and its rows go to S3 automatically (the /api/s3/uploads API itself is kept, tests/test_s3_uploads.py)
-    assert visible == ["/analysis/video", "/results", "/alerts", "/settings", "/help", "/cameras"]
-    assert {"/", "/analysis/image", "/extract", "/analytics"} <= set(hidden)
-    assert re.search(r"href: '/cameras'[^}]*comingSoon: true", src)            # still marked unavailable
-    for h in hidden + visible[:-1]:                                            # every page still has its route
+    # 2026-12-05: exactly four sidebar sections; every other page keeps its route (hidden "More" group)
+    assert visible == ["/analysis/image", "/analysis/video", "/results", "/alerts"]
+    assert {"/", "/results/technical", "/settings", "/help", "/extract", "/analytics"} <= set(hidden)
+    for h in hidden + visible:                                                 # every page still has its route
         assert (ROOT / "app" / h.strip("/") / "page.tsx").exists(), h

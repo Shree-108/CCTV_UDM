@@ -133,7 +133,7 @@ CREATE TABLE IF NOT EXISTS s3_outputs (    -- CSV report of a finished detection
   attempts INTEGER NOT NULL DEFAULT 1,
   bucket TEXT, cart TEXT,
   day TEXT,                             -- S3 day folder, DD-MM-YYYY
-  day_source TEXT,                      -- processing_date (older rows: selected | recording_start | file_name)
+  day_source TEXT,                      -- captured_date | processing_date (older rows: selected | recording_start | file_name)
   folder TEXT,                          -- output_data
   key TEXT,                             -- full object key of the CSV
   report_path TEXT, size_bytes INTEGER, sha256 TEXT
@@ -167,6 +167,8 @@ EXTRACTION_COLUMNS = {
     "s3_cart": "TEXT",               # cart folder (cart_50); NULL = from store_id when it is a configured cart
     "s3_day": "TEXT",                # input day folder DD-MM-YYYY (recorded only; output = processing day)
     "s3_folder": "TEXT",             # unused (output always goes to output_data)
+    "s3_captured_day": "TEXT",       # Captured Date DD-MM-YYYY of the analysis page = the report's output day folder
+                                     # (NULL = the processing day, as for every job created before it existed)
 }
 
 # Media columns added later. sha256 = content hash of the received file, used to tell the user that the

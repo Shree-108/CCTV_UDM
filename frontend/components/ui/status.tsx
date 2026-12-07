@@ -6,17 +6,30 @@ import { cx } from '../../lib/format'
 import { Badge, type Tone } from './primitives'
 
 export const STATUS_META: Record<ComplianceStatus, { title: string; short: string; tone: Tone; icon: LucideIcon; color: string }> = {
-  compliant: { title: 'COMPLIANT', short: 'Compliant', tone: 'ok', icon: CheckCircle2, color: 'var(--ok)' },
-  no_uniform: { title: 'NON-COMPLIANT', short: 'Non-compliant', tone: 'crit', icon: ShieldAlert, color: 'var(--crit)' },
-  uncertain: { title: 'UNCERTAIN — PLEASE VERIFY', short: 'Uncertain', tone: 'warn', icon: CircleHelp, color: 'var(--warn)' },
+  compliant: { title: 'UNIFORM DETECTED', short: 'Uniform detected', tone: 'ok', icon: CheckCircle2, color: 'var(--ok)' },
+  no_uniform: { title: 'UNIFORM NOT DETECTED', short: 'Uniform not detected', tone: 'crit', icon: ShieldAlert, color: 'var(--crit)' },
+  // the decision logic still returns "uncertain" when nobody's clothing can be seen: that is not a uniform result
+  // (never shown as a violation), so it is presented as "not assessed", in grey
+  uncertain: { title: 'NOT ASSESSED — CLOTHING NOT VISIBLE', short: 'Not assessed', tone: 'neutral', icon: CircleHelp, color: 'var(--fg-3)' },
   no_person: { title: 'NO PERSON DETECTED', short: 'No person', tone: 'neutral', icon: UserX, color: 'var(--fg-3)' },
 }
 
 export const LABEL_META: Record<PersonLabel, { text: string; tone: Tone; color: string }> = {
-  uniform: { text: 'COMPLIANT', tone: 'ok', color: 'var(--ok)' },
-  non_uniform: { text: 'NON-COMPLIANT', tone: 'crit', color: 'var(--crit)' },
-  uncertain: { text: 'UNCERTAIN — VERIFY', tone: 'warn', color: 'var(--warn)' },
+  uniform: { text: 'UNIFORM DETECTED', tone: 'ok', color: 'var(--ok)' },
+  non_uniform: { text: 'UNIFORM NOT DETECTED', tone: 'crit', color: 'var(--crit)' },
+  uncertain: { text: 'NOT ASSESSED', tone: 'neutral', color: 'var(--fg-3)' },
 }
+
+/** Display title of an alert by its kind (the stored title and the alert conditions are unchanged). */
+export const ALERT_TITLE: Record<string, string> = {
+  no_uniform: 'UNIFORM NOT DETECTED',
+  low_confidence: 'NOT ASSESSED — CLOTHING NOT VISIBLE',
+}
+export const alertTitle = (a: { kind: string; title: string }) => ALERT_TITLE[a.kind] ?? a.title
+/** A "not assessed" alert's stored message quotes the classifier's score; the user is told what it means instead. */
+export const alertMessage = (a: { kind: string; message: string; track_id?: number | null }) => a.kind === 'low_confidence'
+  ? `${a.track_id != null ? `Person #${String(a.track_id).padStart(2, '0')}` : 'A person'} was seen in many frames, but the upper-body clothing was never visible enough to decide. Not counted as a violation.`
+  : a.message
 
 export function StatusBadgeC({ status, className }: { status: ComplianceStatus | null | undefined; className?: string }) {
   if (!status) return <Badge className={className}>—</Badge>
@@ -58,6 +71,6 @@ export function statusMessage(status: ComplianceStatus, uniformed: number, peopl
   if (status === 'no_uniform') return uniformed
     ? 'At least one person inside the selected store area is not wearing the approved uniform.'
     : 'No uniformed person detected inside the selected store area.'
-  if (status === 'uncertain') return `${people} person${people === 1 ? '' : 's'} visible, but clothing could not be judged reliably.`
+  if (status === 'uncertain') return `${people} person${people === 1 ? '' : 's'} visible, but no upper-body clothing could be seen.`
   return 'No person detected inside the selected store area.'
 }

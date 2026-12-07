@@ -39,6 +39,7 @@ data/uncertain/*
 data/validation/*
 data/reference/
 data/udm_*/
+data/striped_v*/
 !data/**/.gitkeep
 
 # Candidate models (training/candidate.py) and config snapshots (register_model --activate):

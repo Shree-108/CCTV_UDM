@@ -23,20 +23,24 @@ def raw_csv(client, url, **params):
 
 # ------------------------------------------------------------------ pure rules
 def test_remarks_follow_the_model_output():
-    assert remark(["uniform_shirt"], "UNIFORM_DETECTED", "ok") == "Person 1 detected wearing the designated uniform shirt."
-    assert remark(["not_uniform"], "NO_UNIFORM_DETECTED", "ok") == "Person 1 detected without the designated uniform shirt."
-    assert remark(["uncertain"], "REVIEW_REQUIRED", "ok") == "Person 1 requires manual review."
+    assert remark(["uniform_shirt"], "UNIFORM_DETECTED", "ok") == "Person 1 is wearing the prescribed uniform (black-and-white vertical stripes)."
+    assert remark(["not_uniform"], "NO_UNIFORM_DETECTED", "ok") == (
+        "Person 1 is not wearing the prescribed uniform.")
+    # decided from the same person in another screenshot of the video: the evidence is named
+    assert remark(["not_uniform"], "NO_UNIFORM_DETECTED", "ok", ["judged in the screenshot(s) at 00:00:11.800"]) == (
+        "Person 1 is not wearing the prescribed uniform (judged in the screenshot(s) at 00:00:11.800).")
+    assert remark(["uncertain"], "REVIEW_REQUIRED", "ok") == "Person 1 was not assessed - upper body not visible."
     assert remark(["uncertain"], "REVIEW_REQUIRED", "ok", ["occluded by another person"]) == \
-        "Person 1 requires manual review (occluded by another person)."
+        "Person 1 was not assessed - upper body not visible (occluded by another person)."
     assert remark(["uniform_shirt", "uncertain"], "UNIFORM_DETECTED", "ok") == \
-        "Person 1 detected wearing the designated uniform shirt; Person 2 requires manual review."
+        "Person 1 is wearing the prescribed uniform (black-and-white vertical stripes); Person 2 was not assessed - upper body not visible."
     assert remark([], "NO_UNIFORM_DETECTED", "ok") == "No person detected in this screenshot."
     assert remark([], "PROCESSING_FAILED", "failed") == "Uniform status could not be determined because processing failed."
     assert "could not be extracted" in remark([], "", EXTRACTION_FAILED)
     assert remark([], "", NOT_ANALYSED).startswith("Not analysed yet")
     # never a non-compliance claim for a failure or an uncertain person
     for r in (remark([], "PROCESSING_FAILED", "failed"), remark(["uncertain"], "REVIEW_REQUIRED", "ok")):
-        assert "without" not in r
+        assert "without" not in r and "not wearing" not in r
 
 
 def test_confidence_format():
@@ -84,10 +88,10 @@ def test_business_csv_four_screenshots(client, real_model, monkeypatch):  # noqa
         assert row["img name"] == m["image_filename"] and row["img name"].endswith(".png")
     a, b, c, d = rows
     # scores are the classifier's P(uniform) - not the person detector's 0.97 / 0.9
-    assert (a["confidence score"], a["remark (Example)"]) == ("92.5%", "Person 1 detected wearing the designated uniform shirt.")
+    assert (a["confidence score"], a["remark (Example)"]) == ("92.5%", "Person 1 is wearing the prescribed uniform (black-and-white vertical stripes).")
     assert b["confidence score"] == "Person 1: 95.0%; Person 2: 10.0%; Person 3: 55.0%"
-    assert b["remark (Example)"] == ("Person 1 detected wearing the designated uniform shirt; Person 2 detected without the "
-                                     "designated uniform shirt; Person 3 requires manual review (too small / far).")
+    assert b["remark (Example)"] == ("Person 1 is wearing the prescribed uniform (black-and-white vertical stripes); Person 2 is not wearing the "
+                                     "prescribed uniform; Person 3 was not assessed - upper body not visible (too small / far).")
     assert (c["confidence score"], c["remark (Example)"]) == ("", "No person detected in this screenshot.")
     assert (d["confidence score"], d["remark (Example)"]) == \
         ("", "Uniform status could not be determined because processing failed.")

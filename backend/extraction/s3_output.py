@@ -282,12 +282,15 @@ class S3OutputRunner:
             run_dir = EXTRACTIONS / ext["id"] / "detections" / rid
             if not o.get("key"):
                 cart = resolve_cart(ext)
-                day = s3.today()                    # the processing day (Asia/Kolkata), never the video's date
+                # the Captured Date chosen on the analysis page (= today, Asia/Kolkata, when the video was submitted);
+                # jobs without one: the processing day. Never the video's own recording date.
+                captured = ext.get("s3_captured_day")
+                day = s3.parse_day(captured) if captured else s3.today()
                 # this run's own rows, kept locally (short name: the run folder is already deep - Windows MAX_PATH)
                 local = cart_report.write_csv(run_dir / LOCAL_NAME, cart_report.rows(cart, records))
                 key = s3.daily_csv_key(day, cart)   # a retry keeps the key chosen the first time
                 o = o | {"cart": cart, "key": key}
-                set_(cart=cart, day=f"{day:%d-%m-%Y}", day_source="processing_date", folder=s3.OUTPUT_FOLDER,
+                set_(cart=cart, day=f"{day:%d-%m-%Y}", day_source="captured_date" if captured else "processing_date", folder=s3.OUTPUT_FOLDER,
                      key=key, report_path=str(local))
 
             first = o.get("csv_first_row")

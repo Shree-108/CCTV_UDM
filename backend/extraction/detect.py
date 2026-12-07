@@ -25,9 +25,16 @@ Outcome per image (`prediction`, the same on every row of the image)
 
 `processing_status` is separate from the outcome: ok | annotation_failed | failed.
 
-Confidence is the classifier's softmax score for "uniform" - not a calibrated probability that
-the person is compliant. Detections are counted per image; nothing is linked across frames and
-the number of shirts is not a number of unique people.
+Confidence is the classifier's softmax score for "uniform" on THIS screenshot - not a calibrated
+probability that the person is compliant. Detections are counted per image; the number of shirts
+is not a number of unique people.
+
+The shirt crop: standing full-body boxes use the fixed band; seated / leaning / bending / waist-up
+people get the same band located from body keypoints (backend/uniform/classifier.py), so posture
+alone never makes a person uncertain. After all screenshots are classified, a person who was
+inconclusive in one screenshot takes the confident decision of the SAME person (same place, same
+clothing) in another screenshot of the video (backend/extraction/associate.py); person_reason
+says which screenshot supplied it, and the confidence stays this screenshot's own model output.
 
 Originals are never modified; annotated copies go to the run's own folder.
 """
@@ -42,7 +49,7 @@ import numpy as np
 
 from backend.core.config import ROOT
 from backend.core.storage import StorageBackend, get_storage
-from backend.extraction import frame_quality
+from backend.extraction import associate, frame_quality
 from backend.extraction.plan import hhmmss
 from backend.uniform.classifier import upper_body_box
 
@@ -57,8 +64,12 @@ RESULT_FIELDS = ["image_id", "extraction_job_id", "detection_run_id", "source_vi
                  "detection_index", "detection_type", "person_confidence", "person_count", "recording_timestamp",
                  "review_reason",
                  # why THIS person is uncertain (too small / far, upper body cut off, occluded by another person,
-                 # too blurred, low resolution, low confidence); "" for people who were judged
-                 "person_reason"]
+                 # too blurred, too dark, low resolution, shoulders not visible, low confidence); for a person
+                 # decided from another screenshot of the same video: which one; "" for people judged here
+                 "person_reason",
+                 # the same person across the screenshots of this run (associate.groups: same place + same clothing),
+                 # T1, T2 ...: the Result Dashboard counts each person once per video
+                 "person_track"]
 # processing_status (image level, separate from the outcome):
 #   ok                 inference ran and the annotated copy was saved
 #   annotation_failed  inference ran, but the annotated copy could not be saved
@@ -89,7 +100,7 @@ def normalize(row: dict, run: dict, meta: dict | None = None) -> dict:
     defaults = {"extraction_job_id": run["extraction_id"], "detection_run_id": run["id"],
                 "confidence_threshold": run["threshold"], "store_id": (meta or {}).get("store_id", ""),
                 "camera_id": (meta or {}).get("camera_id", ""), "detection_index": "", "person_confidence": "",
-                "person_count": "", "recording_timestamp": "", "person_reason": ""}
+                "person_count": "", "recording_timestamp": "", "person_reason": "", "person_track": ""}
     for k, v in defaults.items():
         if row.get(k) in (None, ""):
             row[k] = v
@@ -101,47 +112,50 @@ def _abs(p: str) -> Path:
     return q if q.is_absolute() else ROOT / q
 
 
-def _shirt_box(box, w: int, h: int) -> tuple[int, int, int, int]:
-    x1, y1, x2, y2 = upper_body_box(box)
-    return max(0, x1), max(0, y1), min(w - 1, x2), min(h - 1, y2)
+def _shirt_box(p, w: int, h: int) -> tuple[int, int, int, int]:
+    """The region the classifier saw: located from keypoints for seated / leaning / waist-up people, else the
+    fixed band of the person box."""
+    x1, y1, x2, y2 = p.extra.get("shirt_box") or upper_body_box(p.box)
+    return max(0, int(x1)), max(0, int(y1)), min(w - 1, int(x2)), min(h - 1, int(y2))
+
+
+PERSON_STATUS = {"uniform": "UNIFORM DETECTED", "non_uniform": "UNIFORM NOT DETECTED"}
 
 
 def _label(img, text: str, x: int, y: int, color, scale: float) -> None:
     (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
     y0 = max(0, y - th - 8)
     cv2.rectangle(img, (x, y0), (x + tw + 8, y0 + th + 8), color, -1)
-    cv2.putText(img, text, (x + 4, y0 + th + 3), cv2.FONT_HERSHEY_SIMPLEX, scale, (15, 12, 10), 1, cv2.LINE_AA)
+    cv2.putText(img, text, (x + 4, y0 + th + 3), cv2.FONT_HERSHEY_SIMPLEX, scale, (15, 12, 10), max(1, int(scale * 1.5)), cv2.LINE_AA)
 
 
 def annotate(img: np.ndarray, people: list, outcome: str, threshold: float, model_label: str) -> np.ndarray:
-    """A COPY of the frame with the model's boxes and scores; the original is not touched."""
+    """A COPY of the frame with each person's box and status; the original is not touched.
+    Green = UNIFORM DETECTED, red = UNIFORM NOT DETECTED. A person whose upper body could not be assessed gets a thin
+    grey box and no uniform status (never shown as compliant / non-compliant). Scores and thresholds are kept in
+    detection_results.csv, not burned into the evidence image (`threshold` / `model_label` stay for callers)."""
     out = img.copy()
     h, w = out.shape[:2]
-    scale = max(0.4, min(0.8, w / 1600))
-    thick = max(2, w // 500)
-    for p in people:
+    scale = max(0.45, min(1.6, w / 1300))          # legible on 2592 px NVR frames shown as thumbnails
+    thick = max(2, w // 450)
+    # numbered like the CSV remark (detection_index order); OpenCV's Hershey fonts draw ASCII only
+    for i, p in enumerate(sorted(people, key=_person_order), 1):
         x1, y1, x2, y2 = (int(v) for v in p.box)
-        if p.label == "uniform":
-            sx1, sy1, sx2, sy2 = _shirt_box(p.box, w, h)
-            cv2.rectangle(out, (sx1, sy1), (sx2, sy2), GREEN, thick)
-            _label(out, f"uniform_shirt {p.conf:.2f}", sx1, sy1, GREEN, scale)
-        elif p.label == "uncertain":
-            cv2.rectangle(out, (x1, y1), (x2, y2), AMBER, 1)
-            _label(out, f"uncertain ({p.reason or 'low confidence'})", x1, y1, AMBER, scale * 0.85)
-        elif p.label == "non_uniform":         # confidently NOT the uniform shirt (P(non_uniform) >= its threshold)
-            cv2.rectangle(out, (x1, y1), (x2, y2), RED, thick)
-            _label(out, f"non_uniform {p.conf:.2f}", x1, y1, RED, scale * 0.85)
+        if p.label in PERSON_STATUS:
+            color = GREEN if p.label == "uniform" else RED
+            cv2.rectangle(out, (x1, y1), (x2, y2), color, thick)
+            sx1, sy1, sx2, sy2 = _shirt_box(p, w, h)
+            cv2.rectangle(out, (sx1, sy1), (sx2, sy2), color, 1)           # the clothing that was judged
+            _label(out, f"Person {i} - {PERSON_STATUS[p.label]}", x1, y1, color, scale)
         else:
             cv2.rectangle(out, (x1, y1), (x2, y2), GREY, 1)
-            _label(out, f"no target shirt ({p.extra.get('uniform_prob', 0):.2f})", x1, y1, GREY, scale * 0.85)
-    color = {UNIFORM_DETECTED: GREEN, NO_UNIFORM_DETECTED: GREY, REVIEW_REQUIRED: AMBER}[outcome]
     n = {k: sum(p.label == k for p in people) for k in ("uniform", "non_uniform", "uncertain")}
-    # OpenCV's Hershey fonts draw ASCII only (no "·" or em dash)
-    text = {UNIFORM_DETECTED: f"APPROVED UNIFORM DETECTED ({n['uniform']})",
-            NO_UNIFORM_DETECTED: "NO APPROVED UNIFORM DETECTED", REVIEW_REQUIRED: "REVIEW REQUIRED"}[outcome]
-    model_ascii = model_label.encode("ascii", "replace").decode().replace("?", "-")
-    banner = (f"{text}  |  {n['uniform']} uniform, {n['non_uniform']} non-uniform, {n['uncertain']} review"
-              f"  |  threshold {threshold:.2f}  |  {model_ascii}")
+    color = GREEN if n["uniform"] and not n["non_uniform"] else RED if n["non_uniform"] else GREY
+    banner = f"{n['uniform']} UNIFORM DETECTED  |  {n['non_uniform']} UNIFORM NOT DETECTED"
+    if not people:
+        banner = "NO PERSON DETECTED"
+    elif n["uncertain"]:
+        banner += f"  |  {n['uncertain']} not assessed (upper body not visible)"
     cv2.rectangle(out, (0, 0), (w, int(28 * max(scale, 0.5) + 8)), (20, 20, 20), -1)
     cv2.putText(out, banner, (8, int(22 * max(scale, 0.5))), cv2.FONT_HERSHEY_SIMPLEX, max(scale, 0.45), color, 1, cv2.LINE_AA)
     return out
@@ -178,11 +192,53 @@ def run(frames: list[dict], out_dir: Path, models, cfg: dict, threshold: float, 
     """`frames` = image manifest rows of an extraction (current schema). Writes detection_results.csv
     row by row."""
     storage = storage or get_storage()
+    uniform = getattr(models, "uniform", None)
+    if uniform is not None and hasattr(uniform, "decision_threshold"):
+        threshold = uniform.decision_threshold(threshold)       # the decision head's threshold when it is active
     ann_dir = out_dir / "annotated"
     ann_dir.mkdir(parents=True, exist_ok=False)                  # a run folder is never reused
     model_label = model_version.split(" · ")[0]
     stats = {"processed": 0, "succeeded": 0, "failed": 0, "uniform_images": 0, "no_uniform_images": 0,
              "review_images": 0, "detections": 0, "people": 0, "stopped": False}
+    outcome_key = {UNIFORM_DETECTED: "uniform_images", NO_UNIFORM_DETECTED: "no_uniform_images",
+                   REVIEW_REQUIRED: "review_images"}
+    all_rows: list[list[dict]] = []                              # per processed frame, in file order
+    analysed: list[dict] = []                                    # frames with people, for evidence sharing
+
+    def judged_rows(fr: dict, base: dict, img: np.ndarray, people: list) -> tuple[str, list[dict]]:
+        outcome, reason = outcome_for(people)
+        ann_path = ann_dir / f"{Path(fr['image_filename']).stem}_annotated.jpg"
+        try:
+            ok = cv2.imwrite(str(ann_path), annotate(img, people, outcome, threshold, model_label),
+                             [cv2.IMWRITE_JPEG_QUALITY, 90])
+        except cv2.error:
+            ok = False
+        common = base | {"annotated_image_path": storage.put(ann_path, "annotated") if ok else "",
+                         "detection_count": sum(p.label == "uniform" for p in people), "prediction": outcome,
+                         "person_count": len(people), "processing_status": "ok" if ok else "annotation_failed",
+                         "review_reason": reason if ok else "; ".join(
+                             x for x in (reason, "annotated copy could not be saved") if x)}
+        if not people:
+            return outcome, [common]
+        h, wdt = img.shape[:2]
+        rows = []
+        for i, p in enumerate(sorted(people, key=_person_order), 1):
+            x1, y1, x2, y2 = _shirt_box(p, wdt, h)
+            pu = p.extra.get("uniform_prob")
+            dc = getattr(p, "det_conf", None)
+            rows.append(common | {
+                "detection_index": i, "detection_type": DETECTION_TYPE.get(p.label, p.label),
+                "person_track": p.extra.get("track", ""),
+                # uncertain: why it could not be judged; judged from another screenshot: where the evidence came from
+                "person_reason": (p.reason or "low confidence") if p.label == "uncertain" else
+                (p.reason if p.extra.get("evidence_from") else ""),
+                "confidence": round(pu, 4) if pu is not None else "",
+                "person_confidence": round(dc, 4) if dc is not None else "",
+                "bbox_xmin": x1, "bbox_ymin": y1, "bbox_xmax": x2, "bbox_ymax": y2})
+        for p, r in zip(sorted(people, key=_person_order), rows):
+            p.extra["_row"] = r
+        return outcome, rows
+
     with open(out_dir / "detection_results.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=RESULT_FIELDS)
         w.writeheader(); f.flush()
@@ -216,40 +272,55 @@ def run(frames: list[dict], out_dir: Path, models, cfg: dict, threshold: float, 
                     stats["failed"] += 1
                 else:
                     stats["succeeded"] += 1
-                    outcome, reason = outcome_for(people)
-                    stats[{UNIFORM_DETECTED: "uniform_images", NO_UNIFORM_DETECTED: "no_uniform_images",
-                           REVIEW_REQUIRED: "review_images"}[outcome]] += 1
-                    ann_path = ann_dir / f"{Path(fr['image_filename']).stem}_annotated.jpg"
-                    try:
-                        ok = cv2.imwrite(str(ann_path), annotate(img, people, outcome, threshold, model_label),
-                                         [cv2.IMWRITE_JPEG_QUALITY, 90])
-                    except cv2.error:
-                        ok = False
-                    n_dets = sum(p.label == "uniform" for p in people)
-                    common = base | {"annotated_image_path": storage.put(ann_path, "annotated") if ok else "",
-                                     "detection_count": n_dets, "prediction": outcome, "person_count": len(people),
-                                     "processing_status": "ok" if ok else "annotation_failed",
-                                     "review_reason": reason if ok else "; ".join(
-                                         x for x in (reason, "annotated copy could not be saved") if x)}
+                    outcome, rows = judged_rows(fr, base, img, people)
+                    stats[outcome_key[outcome]] += 1
+                    stats["detections"] += sum(p.label == "uniform" for p in people)
+                    stats["people"] += len(people)
                     if people:
-                        h, wdt = img.shape[:2]
-                        rows = []
-                        for i, p in enumerate(sorted(people, key=_person_order), 1):
-                            x1, y1, x2, y2 = _shirt_box(p.box, wdt, h)
-                            pu = p.extra.get("uniform_prob")
-                            dc = getattr(p, "det_conf", None)
-                            rows.append(common | {
-                                "detection_index": i, "detection_type": DETECTION_TYPE.get(p.label, p.label),
-                                "person_reason": (p.reason or "low confidence") if p.label == "uncertain" else "",
-                                "confidence": round(pu, 4) if pu is not None else "",
-                                "person_confidence": round(dc, 4) if dc is not None else "",
-                                "bbox_xmin": x1, "bbox_ymin": y1, "bbox_xmax": x2, "bbox_ymax": y2})
-                        stats["detections"] += n_dets
-                        stats["people"] += len(people)
-                    else:
-                        rows = [common]
+                        analysed.append({"row_index": len(all_rows), "fr": fr, "base": base, "outcome": outcome,
+                                         "people": people, "when": base["video_timestamp_hhmmss"],
+                                         "desc": [associate.descriptor(img, p) for p in people]})
             w.writerows(rows); f.flush()
+            all_rows.append(rows)
             stats["processed"] += 1
             if on_progress:
                 on_progress(stats)
+
+    # one track id per person of this video (each person counted once in the Result Dashboard)
+    member = {x: gi for gi, g in enumerate(associate.groups(analysed) if len(analysed) > 1 else []) for x in g}
+    n_tracks, by_group = 0, {}
+    for fi, a in enumerate(analysed):
+        for pi, p in enumerate(a["people"]):
+            g = member.get((fi, pi))
+            if g is None or g not in by_group:
+                n_tracks += 1
+                if g is not None:
+                    by_group[g] = n_tracks
+            p.extra["track"] = f"T{by_group[g] if g is not None else n_tracks}"
+            if "_row" in p.extra:
+                p.extra["_row"]["person_track"] = p.extra["track"]
+    # the same person in other screenshots of this video: resolve screenshots that were inconclusive on their own
+    changed = associate.share_evidence(analysed) if len(analysed) > 1 else set()
+    for k in sorted(changed):
+        a = analysed[k]
+        img = cv2.imread(str(_abs(a["fr"]["original_image_path"])))
+        if img is None:
+            continue
+        outcome, rows = judged_rows(a["fr"], a["base"], img, a["people"])
+        stats[outcome_key[a["outcome"]]] -= 1
+        stats[outcome_key[outcome]] += 1
+        stats["detections"] += sum(r["detection_type"] == "uniform_shirt" for r in rows) - sum(
+            r["detection_type"] == "uniform_shirt" for r in all_rows[a["row_index"]])
+        all_rows[a["row_index"]] = rows
+    if changed or analysed:              # nothing has read the file yet: the runner reports after run() returns
+        tmp = out_dir / "detection_results.csv.tmp"
+        with open(tmp, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=RESULT_FIELDS)
+            w.writeheader()
+            for rows in all_rows:
+                w.writerows(rows)
+        tmp.replace(out_dir / "detection_results.csv")
+    for a in analysed:
+        for p in a["people"]:
+            p.extra.pop("_row", None)
     return stats

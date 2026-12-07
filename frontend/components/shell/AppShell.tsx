@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowRight, Bell, ChevronsLeft, ChevronsRight, CornerDownLeft, Menu, Search, Settings as SettingsIcon, X,
+  ArrowRight, Bell, ChevronsLeft, ChevronsRight, CornerDownLeft, Menu, Search, X,
 } from 'lucide-react'
 import { Api } from '../../api/endpoints'
 import type { Alert, Analysis } from '../../api/types'
@@ -15,8 +15,8 @@ import { useApp } from '../../stores/app'
 import { Dot, IconButton, Kbd } from '../ui/primitives'
 import { Drawer, Toaster } from '../ui/overlay'
 import { EmptyState } from '../ui/states'
-import { STATUS_META } from '../ui/status'
-import { ALL_NAV, NAV, navFor, type BadgeKey } from './nav'
+import { STATUS_META, alertTitle } from '../ui/status'
+import { ALL_NAV, NAV, VISIBLE_NAV, navFor, type BadgeKey } from './nav'
 
 // ---------------------------------------------------------------- badge data (real API values)
 function useBadges(): Partial<Record<BadgeKey, number>> {
@@ -140,12 +140,11 @@ function CommandPalette() {
       { id: 'a-img', label: 'Analyse an image', group: 'Actions', run: () => go('/analysis/image') },
       { id: 'a-vid', label: 'Analyse a video', group: 'Actions', run: () => go('/analysis/video') },
       { id: 'a-alerts', label: 'View new alerts', group: 'Actions', run: () => go('/alerts?state=new') },
-      { id: 'a-hist', label: 'Open analysis history', group: 'Actions', run: () => go('/history') },
     ]
-    const nav: Cmd[] = ALL_NAV.map((n) => ({ id: `n-${n.href}`, label: `Go to ${n.label}`, hint: n.description, group: 'Navigation', run: () => go(n.href) }))
+    const nav: Cmd[] = VISIBLE_NAV.map((n) => ({ id: `n-${n.href}`, label: `Go to ${n.label}`, hint: n.description, group: 'Navigation', run: () => go(n.href) }))
     const found: Cmd[] = []
     results?.analyses.forEach((a) => found.push({ id: `an-${a.id}`, label: a.filename, hint: `${a.kind} · ${a.status ? STATUS_META[a.status].short : a.state} · ${ago(a.created_at)}`, group: 'Analyses', run: () => go(`/history?id=${a.id}`) }))
-    results?.alerts.forEach((a) => found.push({ id: `al-${a.id}`, label: `Alert #${a.id} · ${a.title}`, hint: `${a.filename} · ${ago(a.created_at)}`, group: 'Alerts', run: () => go(`/alerts?id=${a.id}`) }))
+    results?.alerts.forEach((a) => found.push({ id: `al-${a.id}`, label: `Alert #${a.id} · ${alertTitle(a)}`, hint: `${a.filename} · ${ago(a.created_at)}`, group: 'Alerts', run: () => go(`/alerts?id=${a.id}`) }))
     const match = (c: Cmd) => !ql || c.label.toLowerCase().includes(ql) || (c.hint ?? '').toLowerCase().includes(ql)
     return [...found, ...actions.filter(match), ...nav.filter(match)]
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -233,7 +232,6 @@ function Topbar() {
   const item = navFor(pathname)
   const { setPaletteOpen, setMobileNavOpen, unread } = useApp()
   const health = useQuery('health', Api.health, { poll: 20000 })
-  const alerts = useQuery('alerts:newcount', () => Api.alerts({ state: 'new', limit: 1 }), { poll: 15000 })
   const [notifOpen, setNotifOpen] = useState(false)
   const h = health.data
   const sysTone = health.error ? 'crit' : !h ? 'neutral' : h.status !== 'ok' ? 'crit' : h.uniform_classifier.state === 'ready' ? 'ok' : 'warn'
@@ -255,22 +253,13 @@ function Topbar() {
       </button>
       <div className="ml-auto flex items-center gap-1.5 md:ml-0">
         <IconButton icon={Search} label="Search" className="md:hidden" onClick={() => setPaletteOpen(true)} />
-        <Link href="/settings#model-status" className="hidden items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-fg-2 hover:bg-hover lg:flex" title={h?.model_error ?? h?.uniform_classifier.label}>
+        <span className="hidden items-center gap-1.5 px-2 py-1 text-[12px] text-fg-2 lg:flex" title={h?.model_error ?? h?.uniform_classifier.label}>
           <Dot tone={sysTone} pulse={sysTone === 'ok'} /> {sysText}
-        </Link>
-        <Link href="/alerts?state=new" className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-fg-2 hover:bg-hover" aria-label={`${alerts.data?.new ?? 0} new alerts`}>
-          <span className="hidden sm:inline">Alerts</span>
-          <span className={cx('tabular rounded-sm px-1.5 font-mono text-[12px]', (alerts.data?.new ?? 0) > 0 ? 'bg-crit-bg text-crit' : 'bg-panel-2 text-fg-3')}>
-            {alerts.data ? String(alerts.data.new).padStart(2, '0') : '—'}
-          </span>
-        </Link>
+        </span>
         <div className="relative">
           <IconButton icon={Bell} label={`Notifications (${unread} unread)`} onClick={() => setNotifOpen(true)} />
           {unread > 0 && <span className="pointer-events-none absolute right-1 top-1 flex size-3.5 items-center justify-center rounded-full bg-crit text-[9px] font-bold text-white">{unread > 9 ? '9+' : unread}</span>}
         </div>
-        <Link href="/settings" aria-label="Settings" title="Settings" className="inline-flex size-8 items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg">
-          <SettingsIcon className="size-4" aria-hidden />
-        </Link>
       </div>
       <NotificationCenter open={notifOpen} onClose={() => setNotifOpen(false)} />
     </header>

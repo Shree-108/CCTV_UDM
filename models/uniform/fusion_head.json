@@ -1,0 +1,166 @@
+{
+  "version": "fusion-1.0",
+  "created": "2026-12-04T10:33:53",
+  "cnn": "models/uniform_best.pt (unchanged)",
+  "features": [
+    "cnn_logit",
+    "achromatic",
+    "bw_balance",
+    "bw_contrast",
+    "energy",
+    "stripe_power",
+    "along_axis",
+    "across_axis",
+    "crossed",
+    "coherence"
+  ],
+  "mean": [
+    -2.837348,
+    0.785657,
+    0.361022,
+    3.535124,
+    0.674271,
+    0.637506,
+    0.513227,
+    0.305612,
+    0.34305,
+    0.458464
+  ],
+  "std": [
+    3.89869,
+    0.270408,
+    0.117612,
+    1.217987,
+    0.366763,
+    0.266843,
+    0.285618,
+    0.265798,
+    0.323677,
+    0.345936
+  ],
+  "bias": -5.999053,
+  "coef": [
+    2.628785,
+    3.638033,
+    1.102257,
+    -1.769659,
+    2.562374,
+    -0.593241,
+    1.313492,
+    -1.298935,
+    -1.940708,
+    0.091916
+  ],
+  "threshold": 0.61,
+  "trained_on": "data/striped_v1 train split remapped to the strict rule + generated hard negatives (training/fusion_fit.py)",
+  "metrics": {
+    "train": {
+      "after": {
+        "n": 2077,
+        "pos": 372,
+        "tp": 355,
+        "fp": 24,
+        "fn": 17,
+        "tn": 1681,
+        "accuracy": 0.98,
+        "precision": 0.937,
+        "recall": 0.954,
+        "false_positive_rate": 0.014
+      },
+      "before_uniform_vs_rest": {
+        "n": 2077,
+        "pos": 372,
+        "tp": 198,
+        "fp": 32,
+        "fn": 174,
+        "tn": 1673,
+        "accuracy": 0.901,
+        "precision": 0.861,
+        "recall": 0.532,
+        "false_positive_rate": 0.019
+      },
+      "before_uncertain_rate": 0.056
+    },
+    "val": {
+      "after": {
+        "n": 208,
+        "pos": 48,
+        "tp": 48,
+        "fp": 1,
+        "fn": 0,
+        "tn": 159,
+        "accuracy": 0.995,
+        "precision": 0.98,
+        "recall": 1.0,
+        "false_positive_rate": 0.006
+      },
+      "before_uniform_vs_rest": {
+        "n": 208,
+        "pos": 48,
+        "tp": 27,
+        "fp": 0,
+        "fn": 21,
+        "tn": 160,
+        "accuracy": 0.899,
+        "precision": 1.0,
+        "recall": 0.562,
+        "false_positive_rate": 0.0
+      },
+      "before_uncertain_rate": 0.01
+    },
+    "test": {
+      "after": {
+        "n": 439,
+        "pos": 159,
+        "tp": 156,
+        "fp": 0,
+        "fn": 3,
+        "tn": 280,
+        "accuracy": 0.993,
+        "precision": 1.0,
+        "recall": 0.981,
+        "false_positive_rate": 0.0
+      },
+      "before_uniform_vs_rest": {
+        "n": 439,
+        "pos": 159,
+        "tp": 116,
+        "fp": 3,
+        "fn": 43,
+        "tn": 277,
+        "accuracy": 0.895,
+        "precision": 0.975,
+        "recall": 0.73,
+        "false_positive_rate": 0.011
+      },
+      "before_uncertain_rate": 0.062
+    },
+    "probe": {
+      "after": {
+        "n": 105,
+        "pos": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 105,
+        "accuracy": 1.0,
+        "precision": null,
+        "recall": null,
+        "false_positive_rate": 0.0
+      },
+      "before_uniform_vs_rest": {
+        "n": 105,
+        "pos": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 105,
+        "accuracy": 1.0,
+        "precision": null,
+        "recall": null,
+        "false_positive_rate": 0.0
+      },
+      "before_uncertain_rate": 0.105
+    }
+  }
+}

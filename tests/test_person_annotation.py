@@ -59,15 +59,18 @@ def test_low_confidence_stays_uncertain():
     assert (p.label, p.reason) == ("uncertain", "low confidence")
 
 
-def test_boxes_are_green_red_amber_at_each_persons_own_location():
+def test_boxes_are_green_red_and_grey_not_assessed_at_each_persons_own_location():
     img = np.zeros((600, 900, 3), np.uint8)
     u, n, q = Person((80, 100, 260, 500), "uniform", 0.93), Person((600, 120, 780, 520), "non_uniform", 0.88), \
         Person((380, 150, 520, 450), "uncertain", 0.55, "low confidence")
     out = annotate(img, [u, n, q], detect.UNIFORM_DETECTED, 0.70, "test model")
-    sx1, sy1, sx2, sy2 = upper_body_box(u.box)                          # uniform: box around its shirt region
+    sx1, sy1, sx2, sy2 = upper_body_box(u.box)                          # uniform: green person box + shirt region
+    assert tuple(out[400, 80]) == GREEN and tuple(out[400, 260]) == GREEN
     assert tuple(out[(sy1 + sy2) // 2, sx1]) == GREEN and tuple(out[(sy1 + sy2) // 2, sx2]) == GREEN
     assert tuple(out[400, 600]) == RED and tuple(out[400, 780]) == RED   # non-uniform: its own person box
-    assert tuple(out[350, 380]) == AMBER and tuple(out[350, 520]) == AMBER
+    # not assessed (upper body not visible): thin grey box, no uniform status and no amber "review" colour
+    assert tuple(out[350, 380]) == detect.GREY and tuple(out[350, 520]) == detect.GREY
+    assert AMBER not in {tuple(v) for v in out.reshape(-1, 3)[::7]}
     assert tuple(out[400, 600]) != GREEN and tuple(out[(sy1 + sy2) // 2, sx1]) != RED
     assert not img.any()                                                 # the original frame is untouched
 
@@ -101,4 +104,4 @@ def test_not_scored_people_keep_their_reason_in_results_and_csv(client, real_mod
     assert {r["detection_count"] for r in rows} == {"2"}
     biz = client.get(f"/api/extractions/{j['id']}/uniform-compliance").json()["records"][0]["row"]
     assert biz["confidence score"] == "Person 1: 93.0%; Person 2: 81.0%; Person 3: 10.0%; Person 4: not scored"
-    assert biz["remark (Example)"].endswith("Person 4 requires manual review (too small / far).")
+    assert biz["remark (Example)"].endswith("Person 4 was not assessed - upper body not visible (too small / far).")

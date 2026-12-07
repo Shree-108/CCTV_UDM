@@ -118,7 +118,7 @@ export default function AnalysisWorkspace({ mode }: { mode: MediaKind | 'any' })
         toast({ tone: 'crit', title: 'Could not start analysis', body: (e as Error).message })
       }
     }
-    router.push(`/analysis/${m.kind}?media=${m.id}`)
+    router.push(`${m.kind === 'video' ? '/analysis/video/full' : '/analysis/image'}?media=${m.id}`)
   }
 
   // new media -> default camera selection (saved preset if it fits this layout, else auto-detected layout)
@@ -147,7 +147,7 @@ export default function AnalysisWorkspace({ mode }: { mode: MediaKind | 'any' })
     try {
       const a = await Api.analyse(media.id, areaFrom(grid, roi))
       invalidate('overview')
-      router.push(`/analysis/${media.kind}?analysis=${a.id}`)
+      router.push(`${media.kind === 'video' ? '/analysis/video/full' : '/analysis/image'}?analysis=${a.id}`)
     } catch (e) {
       toast({ tone: 'crit', title: 'Could not start analysis', body: (e as Error).message })
     } finally {
@@ -155,7 +155,7 @@ export default function AnalysisWorkspace({ mode }: { mode: MediaKind | 'any' })
     }
   }
 
-  const reset = () => { setGrid(null); setRoi(null); setGridConfirmed(false); router.push(mode === 'any' ? '/upload' : mode === 'video' ? '/analysis/video?mode=full' : `/analysis/${mode}`) }
+  const reset = () => { setGrid(null); setRoi(null); setGridConfirmed(false); router.push(mode === 'any' ? '/upload' : mode === 'video' ? '/analysis/video/full' : `/analysis/${mode}`) }
 
   const notTrained = health.data && health.data.uniform_classifier.state !== 'ready'
   const description = useMemo(() => kind === 'video'

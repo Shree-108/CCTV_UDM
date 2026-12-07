@@ -1,4 +1,4 @@
-"""Video Analysis and the Results Dashboard run the SAME quick sampled analysis (4 random frames).
+"""Video Analysis and the technical results page run the SAME quick sampled analysis (random frames).
 
 The backend service is POST /api/media + POST /api/extractions (run_detection) -> ExtractionRunner ->
 extractor.extract (seeks to the 4 planned frames) -> detect.run (existing model on those 4 images).
@@ -23,18 +23,19 @@ def src(p: Path) -> str:
 
 
 # ------------------------------------------------------------------ one shared workflow
-def test_both_pages_render_the_same_sampled_analysis_panel():
+def test_video_page_starts_the_sampled_analysis_by_itself():
+    """2026-12-04: Video Analysis = Date + upload; the upload itself starts the quick sampled analysis (no form)."""
     video_page = src(ROOT / "app" / "analysis" / "video" / "page.tsx")
-    assert "features/analysis/VideoAnalysisPage" in video_page
-    va = src(FRONT / "analysis" / "VideoAnalysisPage.tsx")
+    assert "features/simple/VideoAnalysisPage" in video_page
+    va = src(FRONT / "simple" / "VideoAnalysisPage.tsx")
+    assert "Api.upload(f)" in va and "Api.startExtraction(" in va and "run_detection: true" in va
+    assert "sampling_strategy: 'random_segments'" in va and "<DateField" in va
+    # the technical page keeps the original panel (Configure -> extraction WITH detection)
     dash = src(FRONT / "results" / "ResultsDashboard.tsx")
-    assert "import { ProcessPanel } from '../results/ResultsDashboard'" in va and "<ProcessPanel" in va
     assert re.search(r"export function ProcessPanel", dash) and "<ProcessPanel" in dash
-    # the panel's start button is Configure, which creates the extraction job WITH detection
     assert "<Configure" in dash and "run_detection: detectAfter" in src(FRONT / "extraction" / "ExtractionPage.tsx")
-    # quick sampled analysis is the default; the full-video mode stays reachable and keeps its own links
-    assert re.search(r"const full = params\.get\('mode'\) === 'full' \|\| params\.has\('analysis'\) \|\| params\.has\('media'\)", va)
-    assert "<AnalysisWorkspace mode=\"video\" />" in va
+    # the full-video mode stays reachable on its own route
+    assert '<Feature mode="video" />' in src(ROOT / "app" / "analysis" / "video" / "full" / "page.tsx")
     for stage in ("Received", "Validating", "Sampling frames", "Analyzing", "Saving results", "Completed", "Failed"):
         assert f"'{stage}'" in dash, stage
 

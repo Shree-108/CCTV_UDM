@@ -11,6 +11,7 @@ import { invalidate, useQuery } from '../../hooks/useQuery'
 import { ago, cx, dateTime, pct, time } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Badge, Button, KeyValue, PageHeader, Panel, Segmented, StatusBadge } from '../../components/ui/primitives'
+import { alertMessage, alertTitle } from '../../components/ui/status'
 import { Drawer } from '../../components/ui/overlay'
 import { EmptyState, QueryView } from '../../components/ui/states'
 import { clock } from '../analysis/AnalysisView'
@@ -30,13 +31,13 @@ export default function AlertsPage() {
   return (
     <div className="flex flex-col gap-3">
       <PageHeader title="Uniform Alerts"
-        description="An alert is created only when a violation is confirmed: sustained absence of a uniform while people are inside, or a final NO UNIFORM result. A single uncertain frame never creates an alert."
+        description="An alert is created only when it is confirmed: uniform not detected for a sustained time while people are inside, or a final UNIFORM NOT DETECTED result. A single unclear frame never creates an alert."
         badge={q.data ? <Badge tone={q.data.new ? 'crit' : 'neutral'} className="ml-1">{q.data.new} new</Badge> : undefined} />
       <div className="flex flex-wrap items-center gap-2">
         <Segmented label="State" value={state} onChange={setState} options={[
           { value: 'all', label: 'All' }, { value: 'new', label: 'New' }, { value: 'acknowledged', label: 'Acknowledged' }, { value: 'resolved', label: 'Resolved' }]} />
         <Segmented label="Type" value={kind} onChange={setKind} options={[
-          { value: 'all', label: 'All types' }, { value: 'no_uniform', label: 'No uniform', icon: ShieldAlert }, { value: 'low_confidence', label: 'Low confidence', icon: CircleHelp }]} />
+          { value: 'all', label: 'All types' }, { value: 'no_uniform', label: 'Uniform not detected', icon: ShieldAlert }, { value: 'low_confidence', label: 'Not assessed', icon: CircleHelp }]} />
         {q.data && <span className="ml-auto text-[12px] text-fg-3">{q.data.total} alert{q.data.total === 1 ? '' : 's'}</span>}
       </div>
       <QueryView q={q} isEmpty={(d) => d.alerts.length === 0}
@@ -62,7 +63,7 @@ function AlertCard({ a, onOpen }: { a: Alert; onOpen: () => void }) {
           <img src={url(a.evidence_url)} alt="" loading="lazy" className="size-full object-cover" />
         ) : <span className="flex size-full items-center justify-center text-[12px] text-fg-3">No evidence frame</span>}
         <span className={cx('absolute left-2 top-2 flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] font-semibold', crit ? 'bg-crit text-white' : 'bg-warn text-black')}>
-          {crit ? <ShieldAlert className="size-3" aria-hidden /> : <CircleHelp className="size-3" aria-hidden />}{a.title}
+          {crit ? <ShieldAlert className="size-3" aria-hidden /> : <CircleHelp className="size-3" aria-hidden />}{alertTitle(a)}
         </span>
       </button>
       <div className="flex flex-1 flex-col gap-2 p-3">
@@ -70,7 +71,7 @@ function AlertCard({ a, onOpen }: { a: Alert; onOpen: () => void }) {
           <span className="tabular font-mono text-[13px] text-fg">{time(a.created_at)}</span>
           <StatusBadge status={a.state} />
         </div>
-        <p className="line-clamp-2 text-[12px] text-fg-2">{a.message}</p>
+        <p className="line-clamp-2 text-[12px] text-fg-2">{alertMessage(a)}</p>
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-fg-3">
           {a.people_inside != null && <span><b className="text-fg">{a.people_inside}</b> people inside</span>}
           {a.uniformed != null && <span><b className="text-fg">{a.uniformed}</b> uniformed</span>}
@@ -97,7 +98,7 @@ function EvidenceDrawer({ id, onClose }: { id: number | null; onClose: () => voi
     toast({ tone: 'ok', title: `Alert #${a.id} ${s}` })
   }
   return (
-    <Drawer open={id !== null} onClose={onClose} width="w-[640px]" title={a ? `Alert #${a.id} · ${a.title}` : 'Alert'}
+    <Drawer open={id !== null} onClose={onClose} width="w-[640px]" title={a ? `Alert #${a.id} · ${alertTitle(a)}` : 'Alert'}
       subtitle={a ? `${dateTime(a.created_at)} · ${a.filename}` : undefined}
       footer={a && <>
         <Link href={`/history?id=${a.analysis_id}`}><Button variant="ghost">Open analysis</Button></Link>
@@ -109,8 +110,8 @@ function EvidenceDrawer({ id, onClose }: { id: number | null; onClose: () => voi
         <div className="flex flex-col gap-4">
           <div className={cx('flex items-center gap-2 rounded-lg border p-3', a.severity === 'crit' ? 'border-crit/35 bg-crit-bg text-crit' : 'border-warn/35 bg-warn-bg text-warn')}>
             <AlertTriangle className="size-5 shrink-0" aria-hidden />
-            <div><div className="font-semibold tracking-wide">{a.kind === 'no_uniform' ? 'NO UNIFORMED PERSON DETECTED' : 'LOW CONFIDENCE'}</div>
-              <div className="text-[12px] text-fg-2">{a.message}</div></div>
+            <div><div className="font-semibold tracking-wide">{alertTitle(a)}</div>
+              <div className="text-[12px] text-fg-2">{alertMessage(a)}</div></div>
           </div>
           {a.evidence_url ? (
             <a href={url(a.evidence_url)} target="_blank" rel="noreferrer">

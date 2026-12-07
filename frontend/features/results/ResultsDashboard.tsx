@@ -70,7 +70,7 @@ export default function ResultsDashboard() {
 
       {params.get('job') && <>
         <SectionTitle>Selected analysis</SectionTitle>
-        <ProcessPanel jobId={params.get('job')} mediaId={null} go={(q) => router.replace(q.startsWith('job=') ? `/results?${q}` : '/analysis/video')} />
+        <ProcessPanel jobId={params.get('job')} mediaId={null} go={(q) => router.replace(q.startsWith('job=') ? `/results/technical?${q}` : '/analysis/video')} />
       </>}
       <ReportSections />
 
@@ -255,7 +255,7 @@ function DuplicateNotice({ mediaId }: { mediaId: string }) {
   return (
     <div className="rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-[12px] text-warn" role="status">
       <b>This exact video was received before</b> ({prev.length} earlier deliver{prev.length === 1 ? 'y' : 'ies'}, first on {dateTime(prev[0].received_at)}).{' '}
-      {jobs.length ? <>Earlier analyses: {jobs.slice(0, 4).map((j, i) => <span key={j.job_id}>{i > 0 && ', '}<Link className="underline" href={`/results?job=${j.job_id}`}>{j.job_id}</Link> ({j.state})</span>)}.
+      {jobs.length ? <>Earlier analyses: {jobs.slice(0, 4).map((j, i) => <span key={j.job_id}>{i > 0 && ', '}<Link className="underline" href={`/results/technical?job=${j.job_id}`}>{j.job_id}</Link> ({j.state})</span>)}.
         {' '}Starting again creates a new, separate analysis with new random frames.</> : 'It was not analysed then.'}
     </div>
   )
@@ -450,7 +450,7 @@ function VideosPanel({ videos }: { videos: ResultsVideo[] }) {
   if (!videos.length) return null
   return (
     <Panel title="Analysis history" icon={Film} noPad subtitle="Every processed video and job · click a row to open its screenshots, CSV rows and annotated video">
-      <DataTable rows={videos} rowKey={(v) => v.extraction_id} dense pageSize={10} onRowClick={(v) => router.push(`/results?job=${v.extraction_id}`)}
+      <DataTable rows={videos} rowKey={(v) => v.extraction_id} dense pageSize={10} onRowClick={(v) => router.push(`/results/technical?job=${v.extraction_id}`)}
         columns={[
           { key: 'v', header: 'Source video', cell: (v) => <span className="block max-w-56 truncate text-fg" title={`${v.source_video} · job ${v.extraction_id}`}>{v.source_video}</span>, sortValue: (v) => v.source_video },
           { key: 'rd', header: 'Recording date', cell: (v) => (v.recording_start_time ? <span className="font-mono text-[11px]">{v.recording_start_time.slice(0, 10)}</span> : unknown), sortValue: (v) => v.recording_start_time ?? '' },
@@ -674,7 +674,7 @@ function LatestAnalysisPanel({ o }: { o: ReportsOverview }) {
   return (
     <Panel title="Latest completed analysis" icon={Images} noPad={!!a?.records.length}
       subtitle={a ? `${a.source_video} · job ${a.job_id}` : undefined}
-      actions={a ? <Link href={`/results?job=${a.job_id}`}><Button size="sm" variant="ghost">Open job · annotated video</Button></Link> : undefined}>
+      actions={a ? <Link href={`/results/technical?job=${a.job_id}`}><Button size="sm" variant="ghost">Open job · annotated video</Button></Link> : undefined}>
       {n && (
         <p className={cx('mx-3.5 mt-2.5 rounded-md border px-2.5 py-1.5 text-[12px]', n.status === 'failed' ? 'border-crit/40 bg-crit-bg text-crit' : 'border-info/40 bg-info-bg text-fg-2')} role={n.status === 'failed' ? 'alert' : 'status'}>
           The newest job ({n.source_video}, job {n.job_id}) is <b>{n.status.replace('_', ' ')}</b>{n.error ? `: ${n.error}` : ''}.{' '}
@@ -776,7 +776,7 @@ function MonthlyPanel({ months, rules }: { months: ReportsOverview['months']; ru
                 </div>
                 <DataTable rows={r.analyses_list} rowKey={(a) => a.job_id} dense pageSize={8}
                   columns={[
-                    { key: 'v', header: 'Video', cell: (a) => <Link className="block max-w-56 truncate text-fg hover:underline" href={`/results?job=${a.job_id}`} title={`job ${a.job_id}`}>{a.source_video}</Link>, sortValue: (a) => a.source_video },
+                    { key: 'v', header: 'Video', cell: (a) => <Link className="block max-w-56 truncate text-fg hover:underline" href={`/results/technical?job=${a.job_id}`} title={`job ${a.job_id}`}>{a.source_video}</Link>, sortValue: (a) => a.source_video },
                     { key: 's', header: 'Store', cell: (a) => a.store_id ?? unknown },
                     { key: 'r', header: 'Recording date', cell: (a) => a.recording_date ?? unknown },
                     { key: 'st', header: 'Status', cell: (a) => <Badge tone={STATUS_TONE[a.status]} dot>{a.status}</Badge>, sortValue: (a) => a.status },
@@ -830,7 +830,7 @@ function HistoryTable({ months }: { months: string[] }) {
           { key: 'img', header: 'img name', cell: (r) => <ImageNameCell name={r.row['img name']} links={r} />, sortValue: (r) => r.row['img name'] },
           { key: 'c', header: 'confidence score', cell: (r) => <span className="font-mono text-[11px]">{r.row['confidence score'] || '—'}</span> },
           { key: 'rm', header: 'remark (Example)', cell: (r) => <span className="block max-w-80 truncate text-[11px] text-fg-2" title={r.row['remark (Example)']}>{r.row['remark (Example)']}</span> },
-          { key: 'v', header: 'Video', hideable: true, cell: (r) => <Link className="block max-w-40 truncate text-[11px] text-fg-2 hover:underline" href={`/results?job=${r.job_id}`} title={`job ${r.job_id}`}>{r.source_video}</Link>, sortValue: (r) => r.source_video },
+          { key: 'v', header: 'Video', hideable: true, cell: (r) => <Link className="block max-w-40 truncate text-[11px] text-fg-2 hover:underline" href={`/results/technical?job=${r.job_id}`} title={`job ${r.job_id}`}>{r.source_video}</Link>, sortValue: (r) => r.source_video },
         ]} />
     </div>
   )

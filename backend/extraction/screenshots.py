@@ -7,8 +7,13 @@ when the detection run could not process the image.
 
 Per person the remark uses the existing classifier label:
   uniform_shirt  P(uniform) >= threshold                -> "detected wearing the designated uniform shirt"
-  not_uniform    P(non_uniform) >= non-uniform threshold -> "detected without the designated uniform shirt"
-  uncertain      neither / could not be judged           -> "requires manual review"
+  not_uniform    P(non_uniform) >= non-uniform threshold -> "is not wearing the prescribed staff uniform. Visible
+                                                            upper-body clothing does not match the approved uniform
+                                                            specifications" (was "detected without the designated
+                                                            uniform shirt" before 2026-12-02)
+  uncertain      neither / could not be judged           -> "requires manual review" (+ the reason)
+A person decided from the same person in another screenshot of the video (detect.py / associate.py) gets the
+remark of that decision followed by the evidence note in brackets.
 The model judges shirt appearance only, so the remarks say nothing about logos, exact colours or the
 rest of the dress code. A failed step is reported as a failure, never as non-compliance.
 Persons are numbered in the order of detection_results.csv (detection_index); the numbers are per
@@ -22,9 +27,11 @@ from backend.extraction.plan import clock_time, hhmmss
 from backend.extraction.reports import run_rows
 from backend.extraction.runner import read_failures, read_manifest
 
-PERSON_REMARK = {"uniform_shirt": "detected wearing the designated uniform shirt",
-                 "not_uniform": "detected without the designated uniform shirt",
-                 "uncertain": "requires manual review"}
+# 2026-12-04: two uniform statuses only. A person whose upper body could not be seen is "not assessed" (with the
+# reason) - an assessment-quality note, not a uniform status, and never counted as compliant / non-compliant.
+PERSON_REMARK = {"uniform_shirt": "is wearing the prescribed uniform (black-and-white vertical stripes)",
+                 "not_uniform": "is not wearing the prescribed uniform",
+                 "uncertain": "was not assessed - upper body not visible"}
 EXTRACTION_FAILED, NOT_ANALYSED = "extraction_failed", "not_analysed"
 # a saved screenshot without a prediction because detection is still to come / ended without processing it
 ANALYSIS_PENDING, DETECTION_FAILED = "pending", "detection_failed"
@@ -50,8 +57,8 @@ def remark(types: list[str], prediction: str, processing_status: str, reasons: l
         text = "No person detected in this screenshot."
     else:
         why = reasons or [""] * len(types)
-        text = "; ".join(f"Person {i} {PERSON_REMARK.get(t, 'requires manual review')}"
-                         + (f" ({r})" if t == "uncertain" and r else "")
+        # the reason is shown for uncertain people, and for people decided from another screenshot of the video
+        text = "; ".join(f"Person {i} {PERSON_REMARK.get(t, PERSON_REMARK['uncertain'])}" + (f" ({r})" if r else "")
                          for i, (t, r) in enumerate(zip(types, why), 1)) + "."
     if processing_status == "annotation_failed":
         text += " (The annotated copy could not be saved.)"

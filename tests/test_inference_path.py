@@ -60,8 +60,8 @@ def test_screenshots_reach_the_model_and_predictions_are_saved(client, real_mode
     assert run["processed"] == 4 and run["succeeded"] == 4 and run["model_version"]
     rows = [r["row"] for r in c["records"]]
     assert [r["confidence score"] for r in rows] == ["88.0%", "Person 1: 93.0%; Person 2: 12.0%", "", "88.0%"]
-    assert rows[1]["remark (Example)"] == ("Person 1 detected wearing the designated uniform shirt; "
-                                           "Person 2 detected without the designated uniform shirt.")
+    assert rows[1]["remark (Example)"] == ("Person 1 is wearing the prescribed uniform (black-and-white vertical stripes); "
+                                           "Person 2 is not wearing the prescribed uniform.")
     assert rows[2]["remark (Example)"] == "No person detected in this screenshot."
     man = csv_rows(client, j["manifest_url"])
     det = csv_rows(client, run["results_csv_url"])

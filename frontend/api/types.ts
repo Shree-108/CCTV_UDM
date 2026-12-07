@@ -783,3 +783,39 @@ export interface S3Upload {
   /** CSV rows (header names as in the report, e.g. "img name ") once completed; only on GET by id. */
   report_rows?: Record<string, string>[] | null
 }
+
+// ---------------------------------------------------------------- consolidated Result Dashboard (/api/dashboard)
+/** One image or video analysis counted in persons. A person is WEARING or NOT WEARING the uniform; persons whose upper
+ *  body could not be seen at all are `not_assessed` (an assessment-quality figure, never a uniform status). */
+export interface DashboardItem {
+  id: string
+  type: 'image' | 'video'
+  pipeline: 'image' | 'sampled' | 'full'
+  created_at: string
+  /** analysis date, Asia/Kolkata (YYYY-MM-DD) */
+  date: string
+  name: string
+  status: 'completed' | 'processing' | 'failed'
+  progress: number
+  error: string | null
+  persons: number
+  uniform: number
+  non_uniform: number
+  not_assessed: number
+  compliance: number | null
+  /** unique = each person once; per_screenshot_max = recorded before person linking (most people in one screenshot) */
+  counting: 'unique' | 'per_screenshot_max'
+  evidence: string[]
+  link: string
+}
+
+export interface Dashboard {
+  today: string
+  date: string
+  dates: string[]
+  summary: {
+    analyses: number; images: number; videos: number; processing: number; failed: number
+    persons: number; uniform: number; non_uniform: number; not_assessed: number; compliance: number | null
+  }
+  items: DashboardItem[]
+}

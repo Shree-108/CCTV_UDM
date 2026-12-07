@@ -15,9 +15,9 @@ from __future__ import annotations
 COMPLIANT, NO_UNIFORM, UNCERTAIN, NO_PERSON = "compliant", "no_uniform", "uncertain", "no_person"
 
 TITLE = {   # ASCII only: also burned into annotated images with OpenCV
-    COMPLIANT: "COMPLIANT",
-    NO_UNIFORM: "NON-COMPLIANT",
-    UNCERTAIN: "UNCERTAIN - PLEASE VERIFY",
+    COMPLIANT: "UNIFORM DETECTED",
+    NO_UNIFORM: "UNIFORM NOT DETECTED",
+    UNCERTAIN: "NOT ASSESSED - CLOTHING NOT VISIBLE",
     NO_PERSON: "NO PERSON DETECTED",
 }
 COLOR = {COMPLIANT: "green", NO_UNIFORM: "red", UNCERTAIN: "yellow", NO_PERSON: "gray"}
@@ -45,5 +45,5 @@ def message(status: str, n_uniform: int, n_people: int) -> str:
             return "At least one person inside the selected store area is not wearing the approved uniform."
         return "No uniformed person detected inside the selected store area."
     if status == UNCERTAIN:
-        return "People are visible, but their clothing could not be judged reliably (too small, hidden, blurred or low confidence)."
+        return "People are visible, but nobody's upper-body clothing can be seen (too small, hidden or cut off)."
     return "No person was detected inside the selected store area."

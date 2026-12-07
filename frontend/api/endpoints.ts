@@ -1,6 +1,6 @@
 import { api, apiUpload, qs } from './client'
 import type {
-  Alert, Analysis, AnalysisDetail, Analytics, Area, DetectionImage, DetectionRun, ExtractedFrame, Extraction, ExtractionPlan,
+  Alert, Analysis, AnalysisDetail, Dashboard, DashboardItem, Analytics, Area, DetectionImage, DetectionRun, ExtractedFrame, Extraction, ExtractionPlan,
   FrameResults,
   AnnotatedVideo, Health, HistoryRecord, Layout, MasterCsvStatus, Media, MonthGrouping, MonthReport, ReportsOverview,
   Overview, S3Card, S3Output, S3Upload, SamplingStrategy, ScreenshotEvidence, Settings, SettingSchema, UniformCompliance,
@@ -11,6 +11,9 @@ export type ResultsFilter = { source_video?: string; camera_id?: string; store_i
 
 export const Api = {
   health: () => api<Health>('/api/health'),
+  /** Consolidated Result Dashboard: image + video analyses in persons (date = YYYY-MM-DD, Asia/Kolkata). */
+  dashboard: (p: { date?: string; type?: 'image' | 'video' } = {}) => api<Dashboard>(`/api/dashboard${qs(p)}`),
+  dashboardItem: (id: string) => api<DashboardItem>(`/api/dashboard/items/${id}`),
   overview: () => api<Overview>('/api/overview'),
   layouts: () => api<Layout[]>('/api/layouts'),
 
@@ -46,7 +49,7 @@ export const Api = {
     api<ExtractionPlan>(`/api/media/${mediaId}/extraction-plan${qs(p)}`),
   startExtraction: (b: { media_id: string; sampling_strategy?: SamplingStrategy; interval_seconds?: number; sample_count?: number;
     random_seed?: number; include_initial: boolean; new_run?: boolean; run_detection?: boolean; threshold?: number;
-    store_id?: string; camera_id?: string; recording_start_time?: string; card_id?: number; s3_day?: string }) =>
+    store_id?: string; camera_id?: string; recording_start_time?: string; card_id?: number; s3_day?: string; captured_date?: string }) =>
     api<Extraction>('/api/extractions', { body: b }),
   /** Card IDs a job's CSV can be filed under in S3 (no login needed; never any credential). */
   s3OutputCards: () => api<{ bucket: string; output_folder: string; cards: S3Card[] }>('/api/s3-output/cards'),

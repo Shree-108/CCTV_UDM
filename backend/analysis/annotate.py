@@ -12,7 +12,8 @@ C = {
     "cyan": (238, 211, 34),          # --info #22d3ee
     "green": (153, 211, 52), "red": (113, 113, 248), "yellow": (36, 191, 251), "gray": (147, 120, 100),
 }
-TEXT = {"uniform": "COMPLIANT", "non_uniform": "NON-COMPLIANT", "uncertain": "UNCERTAIN - VERIFY"}
+TEXT = {"uniform": "UNIFORM DETECTED", "non_uniform": "UNIFORM NOT DETECTED", "uncertain": ""}
+C["uncertain"] = C["gray"]          # not assessed (upper body not visible): grey box, no uniform status
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 
 
@@ -36,13 +37,16 @@ def draw_people(tile: np.ndarray, people: list, smoothed: bool, k: float = 1.0) 
         pending = p.extra.get("pending") if smoothed else None
         c = C[key]
         x1, y1, x2, y2 = (int(v * k) for v in p.box)
+        if key == "uncertain" and not pending:          # not assessed: thin grey box, no status
+            cv2.rectangle(tile, (x1, y1), (x2, y2), c, 1)
+            continue
         cv2.rectangle(tile, (x1, y1), (x2, y2), c, thick)
         if pending:   # votes still being collected: never shown as a verdict
             lab, n, need = pending
-            status = f"{'UNIFORM?' if lab == 'uniform' else 'CHECKING'} {n}/{need}"
+            status = f"CHECKING {n}/{need}"
         else:
-            status = TEXT[key] + (f" {conf * 100:.0f}%" if conf > 0 else "")
-        _label(tile, [f"Person #{p.track_id:02d}", status], x1, y1, c, scale, below=y1 < 40)
+            status = TEXT[key]
+        _label(tile, [f"Person {p.track_id}", status], x1, y1, c, scale, below=y1 < 40)
 
 
 def draw_roi(tile: np.ndarray, poly: np.ndarray | None, k: float = 1.0) -> None:

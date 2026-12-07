@@ -162,19 +162,26 @@ def clean_metadata(store_id: str | None, camera_id: str | None, recording_start_
     return out
 
 
-def clean_s3_destination(enabled: bool, bucket: str | None, cart: str | None, day: str | None) -> dict:
+def clean_s3_destination(enabled: bool, bucket: str | None, cart: str | None, day: str | None,
+                         captured: str | None = None) -> dict:
     """Extraction columns of the job's S3 output. A missing cart is resolved when the CSV is uploaded
-    (store_id) - never guessed here. `day` (the input day folder) is only recorded: the output always goes
-    to the processing day's folder (s3_output.py)."""
+    (store_id) - never guessed here. `day` (the input day folder) is only recorded. The output goes to the
+    `captured` day's folder (the Captured Date of the analysis page, DD-MM-YYYY) when given, otherwise to the
+    processing day's folder (s3_output.py). A Captured Date after tomorrow (Asia/Kolkata) is refused."""
     if not enabled:
         return {"s3_output": 0}
     try:
         cart = s3.cart_name(cart) if cart and cart.strip() else None
         day = f"{s3.parse_day(day):%d-%m-%Y}" if day and day.strip() else None
+        cap = s3.parse_day(captured) if captured and captured.strip() else None
     except ValueError as e:
         raise ExtractionRejected(str(e))
-    return {"s3_output": 1, "s3_bucket": (bucket or "").strip() or s3.bucket_name(), "s3_cart": cart,
-            "s3_day": day}
+    if cap and (cap - s3.today()).days > 1:
+        raise ExtractionRejected(f"The Captured Date {cap:%d-%m-%Y} is in the future")
+    out = {"s3_output": 1, "s3_bucket": (bucket or "").strip() or s3.bucket_name(), "s3_cart": cart, "s3_day": day}
+    if cap:
+        out["s3_captured_day"] = f"{cap:%d-%m-%Y}"
+    return out
 
 
 class ExtractionRunner:
@@ -196,7 +203,8 @@ class ExtractionRunner:
                sample_count: int | None = None, seed: int | None = None, store_id: str | None = None,
                camera_id: str | None = None, recording_start_time: str | None = None,
                source: str = "upload", s3_output: bool = True, s3_bucket: str | None = None,
-               s3_cart: str | None = None, s3_day: str | None = None) -> tuple[dict, bool]:
+               s3_cart: str | None = None, s3_day: str | None = None,
+               s3_captured_day: str | None = None) -> tuple[dict, bool]:
         """Returns (job, reused). Raises ExtractionRejected or DuplicateJob. With `run_detection` the
         uniform model is run on the frames as soon as the extraction finishes.
 
@@ -214,7 +222,7 @@ class ExtractionRunner:
         if strategy in RANDOM_STRATEGIES and sample_count is None:
             sample_count = int(cfg["extraction_default_sample_count"])
         meta = clean_metadata(store_id, camera_id, recording_start_time)
-        dest = clean_s3_destination(s3_output, s3_bucket, s3_cart, s3_day)
+        dest = clean_s3_destination(s3_output, s3_bucket, s3_cart, s3_day, s3_captured_day)
         if include_initial is None:          # the initial frame is extra: off by default for the random strategies
             include_initial = strategy == "interval"
         explicit_seed = seed is not None
@@ -302,6 +310,11 @@ class ExtractionRunner:
         if not frames:
             raise ExtractionRejected("This extraction has no saved frames to analyse")
         version, sha = self.model_check()
+        # with the binary decision head active the head's own threshold decides (backend/uniform/classifier.py):
+        # record THAT on the run, so the run and its detection_results.csv agree
+        u = getattr(self.models.get(cfg), "uniform", None)
+        if u is not None and getattr(u, "head", None) is not None:
+            thr = float(u.head.threshold)
         with self._lock:
             for r in self.db.detection_runs(extraction["id"]):
                 if r["state"] in ("queued", "running"):

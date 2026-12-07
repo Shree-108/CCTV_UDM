@@ -325,3 +325,25 @@ def test_admin_uploads_do_not_get_a_second_csv(client):
     """Admin uploads run their own CSV / image stages (s3_upload.py): their analysis jobs have no S3 output."""
     from backend.extraction.runner import clean_s3_destination
     assert clean_s3_destination(False, None, "50", None) == {"s3_output": 0}
+
+
+def test_report_is_filed_under_the_captured_date(client, fake):
+    """2026-12-05: the analysis page's Captured Date (today, Asia/Kolkata, when the video was submitted) chooses the
+    output day folder - a run that finishes after midnight still goes to the day it was captured."""
+    from datetime import timedelta
+    day = TODAY - timedelta(days=1)
+    eid = start(client, card_id=50, captured_date=f"{day:%d-%m-%Y}")
+    o = finished(client, eid)["s3_output"]
+    key = f"{day:%m-%Y}/{day:%d-%m-%Y}/card_50/output_data/card50_{day:%Y_%m_%d}.csv"
+    assert o["state"] == "completed" and (o["key"], o["day"], o["day_source"]) == (key, f"{day:%d-%m-%Y}", "captured_date")
+    assert key in fake.objects and fake.keys(f"{day:%m-%Y}/{day:%d-%m-%Y}/card_50/output_data/")
+    assert not fake.keys(OUT) or TODAY == day                                       # nothing in today's folder
+
+
+def test_captured_date_is_validated(client):
+    m = client.post("/api/media", files={"file": (NVR, (MEDIA / "dvr_grid.mp4").read_bytes())}).json()
+    for bad in ("2026-12-05", "31-02-2026", f"{date(TODAY.year + 1, 1, 1):%d-%m-%Y}"):
+        r = client.post("/api/extractions", json={"media_id": m["id"], "run_detection": True, "new_run": True,
+                                                  "sampling_strategy": "random_segments", "sample_count": 4,
+                                                  "card_id": 50, "captured_date": bad})
+        assert r.status_code == 422, (bad, r.text)

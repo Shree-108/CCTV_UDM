@@ -56,13 +56,31 @@ There is no JS test runner and no ESLint config; frontend behaviour is checked w
 | Module | Role |
 |---|---|
 | `backend/uniform/classifier.py` | `upper_body_box` (12–55 % height, 10–90 % width — shared with training), visibility checks, `TrainedClassifier` (maps classes BY NAME via `class_map`), decision thresholds |
-| `backend/extraction/detect.py` | per-screenshot inference, `detection_results.csv` (one row per person, `person_reason` for uncertain people), annotated image (green / red / amber) |
+| `backend/uniform/garment.py` `torso_band` | for person boxes squatter than `inference.pose_torso_below_aspect` (2.2: seated, leaning, bending, rear view over a counter, waist-up) the SAME trained band is located from YOLO11n-pose keypoints (`models/person/yolo11n-pose.pt`) - posture alone never means review. No keypoints -> the fixed band / old checks, as before. Dark scenes: gamma on the crop (scene luma < 50) |
+| `backend/uniform/stripes.py`, `models/uniform/fusion_head.json` | binary decision (2026-12-04): explicit uniform evidence on the shirt crop (black-and-white colour, stripe regularity, stripes ALONG vs ACROSS the body axis from pose keypoints, checks) + CNN logit -> logistic head (`FusionHead` in classifier.py) -> uniform / non_uniform for every visible person. "uncertain" now only means NOT ASSESSED (upper body not visible), shown as a grey box, excluded from counts. Fitted / evaluated by `python -m training.fusion_fit features|fit` (labels remapped to the strict rule; CNN weights unchanged). `fusion.path: null` in the config = old 3-way behaviour |
+| `backend/extraction/dashboard.py` | `/api/dashboard` (Result Dashboard): image + video analyses in persons; videos count each person once via `person_track` (detection_results.csv, from associate.groups) |
+| `backend/extraction/detect.py` | per-screenshot inference, `detection_results.csv` (one row per person, `person_reason` for uncertain people), annotated image ("Person N - Uniform Worn / Uniform Not Worn / Needs Review", numbered like the remark) |
+| `backend/extraction/associate.py` | after a run: same person (box IoU >= 0.3 AND clothing histogram distance <= 0.35) across one video's screenshots; an inconclusive screenshot takes the group's single confident decision unless its own scores lean the other way. Keeps its own P(uniform); `person_reason` names the source screenshot |
 | `backend/extraction/screenshots.py` | one record per sampled screenshot + the remark text; distinguishes pending / detection failed / not analysed |
 | `backend/extraction/business_csv.py` | the six business columns (`BUSINESS_FIELDS`) |
 | `backend/extraction/master_csv.py` | append-only master CSV + ledger (dedup key = job id + image id), file lock, crash repair |
 | `backend/extraction/reports_service.py` | latest / monthly / historical reports, derived from DB + stored files |
 | `backend/database/db.py` | SQLite schema; columns added later are additive migrations (backup before adding) |
 | `backend/core/model_config.py`, `config/uniform_config.yaml` | model path, version, SHA-256, class map, thresholds |
+
+## UI (2026-12-05)
+
+Sidebar = exactly four: Image Analysis (`frontend/features/simple/ImageAnalysisPage.tsx`), Video Analysis
+(`.../VideoAnalysisPage.tsx`, quick sampled pipeline, auto-start, card auto-selected when exactly one is configured),
+Results Dashboard (`.../ResultDashboard.tsx`), Alerts. Both analysis pages: Captured Date (today IST, read-only) + upload.
+The video job carries `captured_date` (DD-MM-YYYY, column `extractions.s3_captured_day`) and its S3 report goes to that
+day's folder (`day_source = captured_date`); jobs without one use the processing day. The technical dashboard is
+`/results/technical`, the full-video workspace `/analysis/video/full`; other pages keep their routes (hidden "More", not in search).
+User-facing statuses are only UNIFORM DETECTED / UNIFORM NOT DETECTED - presentation only (`status.tsx`, `WEAR_TEXT`,
+annotation text, `compliance.TITLE`); the decision logic still has "uncertain" internally (upper body not visible), shown as a
+grey "not assessed" and never as a violation. Alert titles are mapped by kind in `status.tsx` (`alertTitle`); stored titles and
+alert conditions are unchanged. Detection code is frozen (user, 2026-12-05): UI / presentation / S3 changes only, verified with a
+before/after regression run (checksums, boxes, scores, labels, tracks, votes, status, alerts).
 
 ## Rules that must hold
 

@@ -63,6 +63,7 @@ def load() -> dict[str, Any]:
     if bad:
         raise ValueError(f"{CONFIG_PATH.name}: class_map values must be one of {LABELS}, got {sorted(bad)}")
     cfg.setdefault("person_detector", {}).setdefault("path", "models/person/yolo11n.pt")
+    cfg.setdefault("fusion", {}).setdefault("path", None)   # uniform decision head (backend/uniform/classifier.py)
     if os.environ.get("SU_DEVICE"):
         inf["device"] = os.environ["SU_DEVICE"]
     inf.setdefault("device", "auto")
@@ -93,6 +94,8 @@ INFERENCE = CFG["inference"]
 CAPTURE = CFG["capture"]
 EXTRACTION = CFG["extraction"]
 PERSON_MODEL = _project_path(CFG["person_detector"]["path"])
+FUSION = CFG["fusion"]
+FUSION_HEAD = _project_path(FUSION["path"]) if FUSION.get("path") else None
 UNIFORM_MODEL = _project_path(os.environ.get("SU_UNIFORM_MODEL") or MODEL["path"])   # canonical location
 
 

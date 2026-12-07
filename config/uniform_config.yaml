@@ -53,6 +53,17 @@ model:
     striped: uniform
     non_striped: non_uniform
 
+# Binary uniform decision (2026-12-04). The CNN above gives P(uniform) for the shirt crop; the decision head combines
+# it with explicit uniform evidence measured on the same crop (backend/uniform/stripes.py: black-and-white colour,
+# stripe regularity, stripes ALONG vs ACROSS the body axis, checked pattern). Every person whose upper body is
+# visible is WEARING UNIFORM (head score >= its threshold) or NOT WEARING UNIFORM - there is no "low confidence"
+# middle class. People whose upper body cannot be seen (too small / far, hidden, cut off, too dark) are not assessed.
+# Fitted by `python -m training.fusion_fit fit` (coefficients, threshold and held-out metrics are in the file); the
+# CNN weights are not changed. null = the CNN alone with uniform_confidence / non_uniform_confidence below and an
+# UNCERTAIN middle class (the behaviour before 2026-12-04) - rollback: set null and restart the API.
+fusion:
+  path: models/uniform/fusion_head.json
+
 person_detector:
   path: models/person/yolo11n.pt   # official COCO model; downloaded here on first run if missing
 
@@ -63,10 +74,17 @@ inference:
   uniform_confidence: 0.70         # P(uniform) needed for COMPLIANT; below -> UNCERTAIN
   non_uniform_confidence: 0.60     # P(non_uniform) needed for NON-COMPLIANT; below -> UNCERTAIN
   min_person_height_px: 50         # smaller people are UNCERTAIN (too far to judge)
-  # Person boxes squatter than this (height / width) are UNCERTAIN ("seated / leaning / cut off"): the
-  # fixed torso band (12-55 % of the box height) then falls on the head instead of the shirt, and the
-  # classifier answered confidently on hair (2026-10-29 audit). Stopgap until the shirt is located from
-  # body keypoints. Cost: seated staff go to REVIEW instead of UNIFORM. 0 = off (previous behaviour).
+  # Person boxes squatter than this (height / width): seated, leaning, bending, rear-facing over a counter,
+  # waist-up (counter / frame edge). The fixed torso band (12-55 % of the box height) assumes a standing
+  # full-body box and lands on the head of these people - the 2026-10-29 audit found the classifier
+  # answering on hair, and on 2026-12-02 a striped-uniform cashier cut at the waist scored "non_uniform"
+  # on his face. For these boxes the same band is located from body keypoints (backend/uniform/garment.py
+  # torso_band, models/person/yolo11n-pose.pt), so posture alone never sends a person to review.
+  # 0 = off: fixed band for every box + the min_box_aspect stopgap below (behaviour before 2026-12-02).
+  pose_torso_below_aspect: 2.2
+  # Fixed-band boxes squatter than this are UNCERTAIN ("seated / leaning / cut off"). With
+  # pose_torso_below_aspect on, inference never reaches it (those boxes use keypoints); it still keeps
+  # head-on-band crops out of training data (training/prepare_dataset.py). 0 = off.
   min_box_aspect: 1.5
   # Overall store status from the per-person results:
   #   any_uniform : COMPLIANT when at least one person inside the store area is in uniform

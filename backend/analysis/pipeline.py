@@ -139,8 +139,10 @@ def analyze_image(db: DB, aid: str, media: dict, area: AnalysisArea, s: dict, mo
     status = compliance.decide(labels, INFERENCE["overall_rule"])
     n_u = labels.count("uniform")
     out = _annotated(img, tile, area, people, smoothed=False)
-    draw_status(out, compliance.TITLE[status], compliance.COLOR[status],
-                f"{len(people)} in store area · {n_u} uniformed")
+    n_n = labels.count("non_uniform")
+    draw_status(out, f"{n_u} UNIFORM DETECTED  |  {n_n} UNIFORM NOT DETECTED" if n_u + n_n else compliance.TITLE[status],
+                "green" if n_u and not n_n else "red" if n_n else "gray",
+                f"{labels.count('uncertain')} not assessed (upper body not visible)" if labels.count("uncertain") else "")
     out = fit_width(out, 1600)
     annotated = out_dir / "annotated.jpg"
     cv2.imwrite(str(annotated), out, [cv2.IMWRITE_JPEG_QUALITY, 90])

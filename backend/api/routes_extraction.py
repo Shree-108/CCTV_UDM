@@ -50,7 +50,9 @@ class ExtractionIn(BaseModel):
     card_id: Optional[int] = Field(default=None, ge=1, le=99999, description="S3 cart folder of the CSV report "
                                    "(config/carts.yaml). Default: the store ID when it is a configured cart")
     s3_day: Optional[str] = Field(default=None, max_length=10, description="The video's S3 input day folder "
-                                  "DD-MM-YYYY (recorded only: the report always goes to today's output folder)")
+                                  "DD-MM-YYYY (recorded only)")
+    captured_date: Optional[str] = Field(default=None, max_length=10, description="Captured Date of the analysis page, "
+                                         "DD-MM-YYYY: the report goes to this day's output folder (default: the processing day)")
 
 
 def _job_out(j: dict) -> dict:
@@ -120,7 +122,7 @@ def create_extraction(request: Request, body: ExtractionIn):
                                            sample_count=body.sample_count, seed=body.random_seed,
                                            store_id=body.store_id, camera_id=body.camera_id,
                                            recording_start_time=body.recording_start_time,
-                                           s3_cart=cart, s3_day=body.s3_day)
+                                           s3_cart=cart, s3_day=body.s3_day, s3_captured_day=body.captured_date)
     except DuplicateJob as e:
         raise HTTPException(409, {"message": str(e), "job_id": e.job["id"]})
     except ValueError as e:                      # ExtractionRejected and plan errors

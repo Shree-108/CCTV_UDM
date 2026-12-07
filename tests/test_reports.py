@@ -141,7 +141,7 @@ def test_historical_records_are_the_master_csv(client, real_model, one_uniform, 
     assert master[0] == HEADER and hist["fields"] == HEADER
     assert sorted(master[1:]) == sorted([list(r["row"].values()) for r in hist["records"]])
     assert hist["total"] == len(master) - 1
-    one = client.get("/api/reports/records", params={"result": "UNIFORM_DETECTED", "q": "person 1 detected"}).json()
+    one = client.get("/api/reports/records", params={"result": "UNIFORM_DETECTED", "q": "person 1 is wearing"}).json()
     assert one["total"] and all(r["prediction"] == "UNIFORM_DETECTED" for r in one["records"])
 
 

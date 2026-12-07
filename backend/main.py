@@ -24,6 +24,7 @@ from backend.analysis.jobs import JobRunner
 from backend.analysis.pipeline import Models
 from backend.api.routes import router
 from backend.api.routes_capture import router as capture_router
+from backend.api.routes_dashboard import router as dashboard_router
 from backend.api.routes_extraction import router as extraction_router
 from backend.api.routes_reports import router as reports_router
 from backend.api.routes_results import router as results_router
@@ -95,6 +96,7 @@ def create_app(state: AppState | None = None, preload: bool = True) -> FastAPI:
                        allow_headers=["Content-Type", "Authorization"])
     app.include_router(router)
     app.include_router(capture_router)
+    app.include_router(dashboard_router)
     app.include_router(extraction_router)
     app.include_router(results_router)
     app.include_router(reports_router)
