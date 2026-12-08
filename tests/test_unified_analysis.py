@@ -24,12 +24,16 @@ def src(p: Path) -> str:
 
 # ------------------------------------------------------------------ one shared workflow
 def test_video_page_starts_the_sampled_analysis_by_itself():
-    """2026-12-04: Video Analysis = Date + upload; the upload itself starts the quick sampled analysis (no form)."""
+    """2026-12-08: one Analysis page with ONE drop box for an image or a video (Captured Date, optional Store, file,
+    Check uniform); a video is the same quick sampled analysis (no other form), an image the same image analysis."""
     video_page = src(ROOT / "app" / "analysis" / "video" / "page.tsx")
-    assert "features/simple/VideoAnalysisPage" in video_page
+    assert "features/simple/AnalysisPage" in video_page and '<Feature mode="video" />' in video_page
+    page = src(FRONT / "simple" / "AnalysisPage.tsx")
+    assert "<CaptureDateField" in page and "<StoreField" in page and "Check uniform" in page
+    assert "runVideo(" in page and "runImage(" in page and "Drop image or video here, or click to choose" in page
     va = src(FRONT / "simple" / "VideoAnalysisPage.tsx")
     assert "Api.upload(f)" in va and "Api.startExtraction(" in va and "run_detection: true" in va
-    assert "sampling_strategy: 'random_segments'" in va and "<DateField" in va
+    assert "sampling_strategy: 'random_segments'" in va
     # the technical page keeps the original panel (Configure -> extraction WITH detection)
     dash = src(FRONT / "results" / "ResultsDashboard.tsx")
     assert re.search(r"export function ProcessPanel", dash) and "<ProcessPanel" in dash

@@ -26,6 +26,7 @@ from backend.api.routes import router
 from backend.api.routes_capture import router as capture_router
 from backend.api.routes_dashboard import router as dashboard_router
 from backend.api.routes_extraction import router as extraction_router
+from backend.api.routes_media import router as media_analysis_router
 from backend.api.routes_reports import router as reports_router
 from backend.api.routes_results import router as results_router
 from backend.api.routes_auth import router as auth_router
@@ -103,6 +104,7 @@ def create_app(state: AppState | None = None, preload: bool = True) -> FastAPI:
     app.include_router(s3_router)
     app.include_router(auth_router)
     app.include_router(s3_uploads_router)
+    app.include_router(media_analysis_router)      # POST /api/analyze/media (standalone image / short video API)
     return app
 
 

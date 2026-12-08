@@ -242,8 +242,18 @@ def test_navigation_is_result_oriented_and_routes_are_kept():
     hidden = [h for _, hid, body in groups if hid for h in re.findall(r"href: '([^']+)'", body)]
     # no "/s3-upload": the separate admin S3 Upload page was removed; the Card ID is chosen when starting an
     # analysis and its rows go to S3 automatically (the /api/s3/uploads API itself is kept, tests/test_s3_uploads.py)
-    # 2026-12-05: exactly four sidebar sections; every other page keeps its route (hidden "More" group)
-    assert visible == ["/analysis/image", "/analysis/video", "/results", "/alerts"]
-    assert {"/", "/results/technical", "/settings", "/help", "/extract", "/analytics"} <= set(hidden)
+    # 2026-12-08: exactly two sections, Analysis then Result; every other page keeps its route (hidden "More"),
+    # including /images (only its menu item was removed); "/" redirects to /analysis
+    assert visible == ["/analysis", "/results"]
+    assert {"/", "/images", "/alerts", "/results/technical", "/settings", "/help", "/extract", "/analytics"} <= set(hidden)
+    for h in ("/analysis/image", "/analysis/video", "/analysis/video/full"):   # kept URLs (dashboard links)
+        assert (ROOT / "app" / h.strip("/") / "page.tsx").exists(), h
     for h in hidden + visible:                                                 # every page still has its route
         assert (ROOT / "app" / h.strip("/") / "page.tsx").exists(), h
+
+
+def test_home_redirects_to_analysis_with_the_stat_cards():
+    """2026-12-08: "/" redirects to the Analysis page, which shows the Overview stat cards at the top."""
+    assert "redirect('/analysis')" in (ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+    page = (ROOT / "frontend" / "features" / "simple" / "AnalysisPage.tsx").read_text(encoding="utf-8")
+    assert "<OverviewStats />" in page

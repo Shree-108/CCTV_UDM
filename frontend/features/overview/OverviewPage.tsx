@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, CheckCircle2, CircleHelp, Cpu, FileVideo, ImageIcon, ScanFace, ScanSearch, ShieldAlert, Upload, UserRound, Users } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleHelp, Cpu, FileVideo, ImageIcon, ScanFace, ScanSearch, ShieldAlert, Upload, UploadCloud, UserRound, Users } from 'lucide-react'
 import { url } from '../../api/client'
 import { Api } from '../../api/endpoints'
 import type { Analysis, Health } from '../../api/types'
@@ -15,7 +15,6 @@ import { STATUS_META, StatusBadgeC, StatusHero, statusMessage } from '../../comp
 import { StatusBadges, clock } from '../analysis/AnalysisView'
 
 export default function OverviewPage() {
-  const router = useRouter()
   const ov = useQuery('overview', Api.overview, { poll: 5000 })
   const health = useQuery('health', Api.health, { poll: 20000 })
   const latest = ov.data?.latest
@@ -25,22 +24,9 @@ export default function OverviewPage() {
     <div className="flex flex-col gap-4">
       <PageHeader title="Uniform Compliance" description="Latest result from your uploaded CCTV images and videos. Every number on this page comes from a real analysis."
         badge={health.data ? <Badge tone={ready ? 'ok' : 'crit'} dot className="ml-1">{ready ? 'SYSTEM READY' : 'MODEL ERROR'}</Badge> : undefined}
-        actions={<>
-          <Link href="/analysis/image"><Button icon={ImageIcon}>Analyse image</Button></Link>
-          <Link href="/analysis/video"><Button variant="primary" icon={FileVideo}>Analyse video</Button></Link>
-        </>} />
+        actions={<Link href="/analysis"><Button variant="primary" size="lg" icon={UploadCloud}>Check an image or video</Button></Link>} />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <KpiCard label="People detected" icon={Users} tone="info" loading={ov.loading} value={latest ? latest.people : ov.data ? '—' : null} sub={latest ? 'latest analysis' : 'no analysis yet'} />
-        <KpiCard label="Uniformed" icon={CheckCircle2} tone="ok" loading={ov.loading} value={latest ? latest.uniformed : ov.data ? '—' : null} sub={latest?.avg_uniform_conf != null ? `avg confidence ${Math.round(latest.avg_uniform_conf * 100)}%` : ''} />
-        <KpiCard label="Non-uniform" icon={UserRound} tone="crit" loading={ov.loading} value={latest ? latest.non_uniform : ov.data ? '—' : null} />
-        <KpiCard label="Uncertain" icon={CircleHelp} tone="warn" loading={ov.loading} value={latest ? latest.uncertain : ov.data ? '—' : null} />
-        <KpiCard label="Current status" icon={ScanSearch} tone={latest?.status ? STATUS_META[latest.status].tone : 'neutral'} loading={ov.loading}
-          value={latest?.status ? <span style={{ color: STATUS_META[latest.status].color }} className="text-[17px]">{STATUS_META[latest.status].title}</span> : ov.data ? '—' : null}
-          sub={latest ? latest.filename : ''} />
-        <KpiCard label="Alerts" icon={ShieldAlert} tone={ov.data?.alerts_new ? 'crit' : 'neutral'} loading={ov.loading} value={ov.data ? ov.data.alerts_new : null}
-          sub={ov.data ? `new · ${ov.data.alerts_total} total` : ''} onClick={() => router.push('/alerts?state=new')} />
-      </div>
+      <OverviewStats />
 
       {ov.data && ov.data.running.length > 0 && (
         <Panel title="Analysis in progress" icon={ScanSearch}>
@@ -111,6 +97,27 @@ export default function OverviewPage() {
           </Panel>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** The six stat cards of the latest analysis (People detected ... Alerts). Shown on the Analysis page (the home page
+ *  since 2026-12-08) and on Overview. */
+export function OverviewStats() {
+  const router = useRouter()
+  const ov = useQuery('overview', Api.overview, { poll: 5000 })
+  const latest = ov.data?.latest
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <KpiCard label="People detected" icon={Users} tone="info" loading={ov.loading} value={latest ? latest.people : ov.data ? '—' : null} sub={latest ? 'latest analysis' : 'no analysis yet'} />
+      <KpiCard label="Uniformed" icon={CheckCircle2} tone="ok" loading={ov.loading} value={latest ? latest.uniformed : ov.data ? '—' : null} sub={latest?.avg_uniform_conf != null ? `avg confidence ${Math.round(latest.avg_uniform_conf * 100)}%` : ''} />
+      <KpiCard label="Non-uniform" icon={UserRound} tone="crit" loading={ov.loading} value={latest ? latest.non_uniform : ov.data ? '—' : null} />
+      <KpiCard label="Uncertain" icon={CircleHelp} tone="warn" loading={ov.loading} value={latest ? latest.uncertain : ov.data ? '—' : null} />
+      <KpiCard label="Current status" icon={ScanSearch} tone={latest?.status ? STATUS_META[latest.status].tone : 'neutral'} loading={ov.loading}
+        value={latest?.status ? <span style={{ color: STATUS_META[latest.status].color }} className="text-[17px]">{STATUS_META[latest.status].title}</span> : ov.data ? '—' : null}
+        sub={latest ? latest.filename : ''} />
+      <KpiCard label="Alerts" icon={ShieldAlert} tone={ov.data?.alerts_new ? 'crit' : 'neutral'} loading={ov.loading} value={ov.data ? ov.data.alerts_new : null}
+        sub={ov.data ? `new · ${ov.data.alerts_total} total` : ''} onClick={() => router.push('/alerts?state=new')} />
     </div>
   )
 }

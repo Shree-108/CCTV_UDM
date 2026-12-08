@@ -33,7 +33,7 @@ export default function ResultDashboard() {
 
   return (
     <div className="flex flex-col gap-3">
-      <PageHeader title="Results Dashboard" description="Image and video analyses are added here automatically as soon as they finish." />
+      <PageHeader title="Result" description="Image and video analyses are added here automatically as soon as they finish." />
       <div className="flex flex-wrap items-end gap-3 rounded-md border border-line bg-panel px-3.5 py-2.5">
         <Field label="Date" htmlFor="dd">
           <Select id="dd" value={date} onChange={(e) => { setDate(e.target.value); setSelected(null) }} className="min-w-48">
@@ -57,15 +57,11 @@ export default function ResultDashboard() {
       ) : (
         <>
           <PersonStats persons={r.summary.persons} uniform={r.summary.uniform} nonUniform={r.summary.non_uniform} compliance={r.summary.compliance} />
-          <p className="text-[11px] text-fg-3">
-            {r.summary.analyses} completed analys{r.summary.analyses === 1 ? 'is' : 'es'} ({r.summary.images} image{r.summary.images === 1 ? '' : 's'}, {r.summary.videos} video{r.summary.videos === 1 ? '' : 's'})
-            {d ? ` on ${formatDate(d)}` : ''}. Compliance = persons with uniform detected ÷ persons checked. In videos each person is counted once.
-          </p>
           <div className="grid gap-3 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
             <Panel title="Analyses" icon={LayoutDashboard} noPad subtitle="Click a row to see its annotated evidence">
               <DataTable rows={r.items} rowKey={(i) => i.id} dense pageSize={12} selectedKey={sel?.id ?? null} onRowClick={(i) => setSelected(i.id)}
                 empty={<EmptyState compact title={d ? `No analyses on ${formatDate(d)}` : 'No analyses yet'}
-                  body={<>Upload a file in <Link className="underline" href="/analysis/image">Image Analysis</Link> or <Link className="underline" href="/analysis/video">Video Analysis</Link>.</>} />}
+                  body={<>Run a job in <Link className="underline" href="/analysis">Analysis</Link>.</>} />}
                 columns={[
                   { key: 'date', header: 'Date', cell: (i) => <span className="whitespace-nowrap text-fg-2">{formatDate(i.date)}</span>, sortValue: (i) => i.created_at },
                   { key: 'type', header: 'Type', cell: (i) => <span className="inline-flex items-center gap-1 text-fg-2">{i.type === 'image' ? <ImageIcon className="size-3.5" aria-hidden /> : <FileVideo className="size-3.5" aria-hidden />}{TYPE_LABEL[i.type]}</span>, sortValue: (i) => i.type },
@@ -117,9 +113,6 @@ function Evidence({ item }: { item: DashboardItem | null }) {
               ))}
             </div>
           ) : <p className="text-[12px] text-fg-3">No annotated image was saved for this analysis.</p>}
-        {item.counting === 'per_screenshot_max' && (
-          <p className="text-[11px] text-fg-3">Analysed before persons were linked across screenshots: persons = the most people seen in one screenshot.</p>
-        )}
       </div>
     </Panel>
   )

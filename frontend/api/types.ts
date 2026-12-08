@@ -119,8 +119,10 @@ export interface Analysis {
   settings: Settings | null
   classifier: string | null
   model_version: string | null
-  /** 'capture' for scheduled/manual camera captures; null or 'upload' for uploads */
-  source: 'upload' | 'capture' | null
+  /** 'capture' for scheduled/manual camera captures; null or 'upload' for uploads; 'analyze_media' = POST /api/analyze/media */
+  source: 'upload' | 'capture' | 'analyze_media' | null
+  /** added 2026-12-08: yes / no / not_assessed from `status`; null until the analysis is done */
+  verdict?: Verdict | null
   store_id: string | null
   camera_id: string | null
   capture_id: string | null
@@ -458,8 +460,22 @@ export interface UniformCompliance {
     recording_timestamp: string
     job_id: string
     run_id: string | null
+    /** added 2026-12-08: this screenshot's verdict (null = not analysed) and its position in the video (s) */
+    verdict?: Verdict | null
+    frame_at_sec?: number
   } & EvidenceLinks)[]
+  /** added 2026-12-08: yes when at least one screenshot is yes; null until the detection run is done */
+  overall_verdict?: OverallVerdict | null
 }
+
+/** Final verdict shown to users (backend/analysis/verdict.py) - presentation of the backend's decision. */
+export interface Verdict {
+  verdict: 'yes' | 'no' | 'not_assessed'
+  reason: 'no_person' | 'upper_body_not_visible' | 'no_frame_analysed' | null
+  needs_review: boolean
+  label: string
+}
+export interface OverallVerdict extends Verdict { frames_total: number; frames_analysed: number; frames_with_uniform: number }
 
 /** Where ONE CSV row's evidence is: addressed by job id + image id + run id, never by the file name alone. */
 export interface EvidenceLinks {

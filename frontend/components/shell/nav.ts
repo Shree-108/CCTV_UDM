@@ -1,5 +1,5 @@
 import {
-  AlertTriangle, BarChart3, FileVideo, Film, HelpCircle, History, ImageIcon, LayoutGrid, Settings, Table2, UploadCloud,
+  AlertTriangle, BarChart3, Film, HelpCircle, History, ImageIcon, LayoutGrid, ScanSearch, Settings, Table2, UploadCloud,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -12,18 +12,18 @@ export interface NavItem {
 }
 export interface NavGroup { label: string; items: NavItem[]; hidden?: boolean }
 
-/** The sidebar shows exactly four sections: Image Analysis, Video Analysis, Results Dashboard, Alerts.
- *  Every other page is under "More": not in the sidebar nor in search, but its route still works (direct
- *  links), so no feature or record is lost - e.g. the saved camera / ROI preset keeps being applied. */
+/** The main navigation shows exactly two sections: Analysis (the home page: "/" redirects to it) and Result. Every
+ *  other page is under "More": not in the navigation nor in search, but its route still works (direct links), so no
+ *  feature or record is lost - e.g. /images and the saved camera / ROI preset. */
 export const NAV: NavGroup[] = [
   { label: 'Workspace', items: [
-    { href: '/analysis/image', label: 'Image Analysis', icon: ImageIcon, description: 'Upload a CCTV image — analysed automatically for the prescribed uniform' },
-    { href: '/analysis/video', label: 'Video Analysis', icon: FileVideo, badge: 'running', description: 'Upload a CCTV video — analysed automatically for the prescribed uniform' },
-    { href: '/results', label: 'Results Dashboard', icon: Table2, description: 'Every image and video result: persons, uniform detected / not detected, compliance and evidence' },
-    { href: '/alerts', label: 'Alerts', icon: AlertTriangle, badge: 'newAlerts', description: 'Uniform alerts raised by the analyses' },
+    { href: '/analysis', label: 'Analysis', icon: ScanSearch, badge: 'running', description: 'Run a job: Image Analysis or Video Analysis' },
+    { href: '/results', label: 'Result', icon: Table2, description: 'Every image and video result: persons, uniform detected / not detected, compliance and evidence' },
   ] },
   { label: 'More', hidden: true, items: [
+    { href: '/images', label: 'Images', icon: ImageIcon, description: 'Annotated images of every analysis' },
     { href: '/', label: 'Overview', icon: LayoutGrid, description: 'Latest uniform compliance result and recent analyses' },
+    { href: '/alerts', label: 'Alerts', icon: AlertTriangle, badge: 'newAlerts', description: 'Uniform alerts raised by the analyses' },
     { href: '/results/technical', label: 'Technical results', icon: Table2, description: 'Per-screenshot / per-person diagnostics, CSV exports, monthly reports' },
     { href: '/settings', label: 'Settings', icon: Settings, description: 'Detection thresholds, video processing, model status' },
     { href: '/help', label: 'Help Center', icon: HelpCircle, description: 'How the analysis works and how to train the uniform model' },

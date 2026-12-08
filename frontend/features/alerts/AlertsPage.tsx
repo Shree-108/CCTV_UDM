@@ -130,7 +130,6 @@ function EvidenceDrawer({ id, onClose }: { id: number | null; onClose: () => voi
             ['File', a.filename],
             ['Analysis', <Link key="l" href={`/history?id=${a.analysis_id}`} className="text-info hover:underline">{a.analysis_id}</Link>],
           ]} />
-          <p className="text-[11px] text-fg-3">The evidence frame shows the selected camera area, the store ROI, every person box with its tracking ID, uniform label and confidence, exactly as the model saw it. Clothing only — no identity is determined.</p>
         </div>
       )}
     </Drawer>

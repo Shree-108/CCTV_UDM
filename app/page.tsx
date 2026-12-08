@@ -1,12 +1,7 @@
-import { Suspense } from 'react'
-import Feature from '@/frontend/features/overview/OverviewPage'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Overview' }
-
+/** "/" opens the Analysis page (2026-12-08): a redirect, so old links and the logo keep working. The Overview page
+ *  component (frontend/features/overview/OverviewPage.tsx) is kept; its stat cards are shown on the Analysis page. */
 export default function Page() {
-  return (
-    <Suspense>
-      <Feature />
-    </Suspense>
-  )
+  redirect('/analysis')
 }

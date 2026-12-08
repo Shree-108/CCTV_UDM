@@ -10,7 +10,7 @@ import { AspectBox, toSvg } from '../../components/vision/Overlay'
 
 // ---------------------------------------------------------------- upload
 export function DropZone({ accept, onFile, label, hint, formats, compact, busy }: {
-  accept: string; onFile: (f: File) => void; label: string; hint: ReactNode; formats?: string[]; compact?: boolean; busy?: boolean
+  accept: string; onFile: (f: File) => void; label: string; hint?: ReactNode; formats?: string[]; compact?: boolean; busy?: boolean
 }) {
   const [over, setOver] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -29,8 +29,8 @@ export function DropZone({ accept, onFile, label, hint, formats, compact, busy }
       <div className="flex size-12 items-center justify-center rounded-xl bg-info-bg text-info ring-1 ring-info/30">
         <UploadCloud className={cx('size-6', busy && 'animate-pulse')} aria-hidden />
       </div>
-      <p className="text-[15px] font-semibold tracking-wide text-fg">{busy ? 'Uploading…' : label}</p>
-      <p className="text-[12px] text-fg-3">{hint}</p>
+      <p className="text-[17px] font-semibold tracking-wide text-fg">{busy ? 'Uploading…' : label}</p>
+      {hint && <p className="text-[12px] text-fg-3">{hint}</p>}
       {formats && (
         <div className="mt-1 flex flex-wrap justify-center gap-1">
           {formats.map((f) => <span key={f} className="rounded-sm border border-line bg-panel px-1.5 py-px font-mono text-[10px] text-fg-3">{f}</span>)}

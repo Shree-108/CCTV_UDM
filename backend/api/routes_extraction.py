@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
+from backend.analysis import verdict
 from backend.core import s3
 from backend.extraction import business_csv, cart_report, master_csv, reports
 from backend.extraction.detect import RESULT_FIELDS, normalize
@@ -265,6 +266,12 @@ def uniform_compliance(request: Request, eid: str, run_id: Optional[str] = None)
     ext, run = _compliance_run(s.db, eid, run_id)
     latest, pending, unanalysed = _detection_status(s, ext, run)
     q = f"?run_id={run['id']}" if run else ""
+    records = business_csv.records(ext, run, unanalysed)
+    # added 2026-12-08: verdict per screenshot (yes / no / not_assessed) and for the video (yes when >= 1 screenshot is
+    # yes) - presentation only, from the stored per-person results (backend/analysis/verdict.py)
+    for rec, shot in zip(records, screenshot_results(ext, run, unanalysed)):
+        rec["verdict"], rec["frame_at_sec"] = verdict.from_screenshot(shot), shot["video_timestamp_seconds"]
+    done = bool(run) and run["state"] == "done"
     return {"job_id": eid, "screenshots_sampled": ext["planned"], "extracted": ext["extracted"],
             "extraction_state": ext["state"], "run_id": run["id"] if run else None,
             "run_state": run["state"] if run else None,
@@ -274,7 +281,8 @@ def uniform_compliance(request: Request, eid: str, run_id: Optional[str] = None)
             "detection_pending": pending, "file_name": business_csv.file_name(eid),
             "saved": bool(run) and business_csv.saved_path(ext, run).exists(),
             "csv_url": f"/api/extractions/{eid}/uniform_compliance.csv{q}",
-            "fields": business_csv.BUSINESS_FIELDS, "records": business_csv.records(ext, run, unanalysed)}
+            "fields": business_csv.BUSINESS_FIELDS, "records": records,
+            "overall_verdict": verdict.overall([r["verdict"] for r in records]) if done else None}
 
 
 @router.get("/extractions/{eid}/uniform_compliance.csv")

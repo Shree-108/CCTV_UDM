@@ -41,7 +41,8 @@ function useFocusTrap(open: boolean) {
   return ref
 }
 
-export function Drawer({ open, onClose, title, subtitle, children, footer, width = 'w-[520px]' }: {
+/** `subtitle` is accepted but no longer shown (2026-12-08: no description lines). */
+export function Drawer({ open, onClose, title, children, footer, width = 'w-[520px]' }: {
   open: boolean; onClose: () => void; title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; width?: string
 }) {
   useEscape(open, onClose)
@@ -55,7 +56,6 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
         <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0">
             <h2 className="truncate text-[15px] font-semibold text-fg">{title}</h2>
-            {subtitle && <div className="mt-0.5 text-[12px] text-fg-3">{subtitle}</div>}
           </div>
           <IconButton icon={X} label="Close" onClick={onClose} />
         </header>

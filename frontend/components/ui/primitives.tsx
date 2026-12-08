@@ -16,7 +16,7 @@ const VARIANTS: Record<Variant, string> = {
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant
-  size?: 'sm' | 'md'
+  size?: 'sm' | 'md' | 'lg'
   icon?: LucideIcon
   loading?: boolean
 }
@@ -29,11 +29,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       className={cx(
         'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border font-medium transition-colors disabled:opacity-45',
-        size === 'sm' ? 'h-7 px-2 text-xs' : 'h-8 px-3 text-[13px]',
+        size === 'sm' ? 'h-7 px-2 text-xs' : size === 'lg' ? 'h-11 gap-2 px-5 text-[15px] font-semibold' : 'h-8 px-3 text-[13px]',
         VARIANTS[variant], className)}
       {...rest}
     >
-      {loading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : Icon ? <Icon className="size-3.5" aria-hidden /> : null}
+      {loading ? <Loader2 className={cx(size === 'lg' ? 'size-4.5' : 'size-3.5', 'animate-spin')} aria-hidden />
+        : Icon ? <Icon className={size === 'lg' ? 'size-4.5' : 'size-3.5'} aria-hidden /> : null}
       {children}
     </button>
   )
@@ -93,7 +94,9 @@ export function StatusBadge({ status, className }: { status: string; className?:
 export const statusTone = (s: string): Tone => STATUS_TONE[s] ?? 'neutral'
 
 // ---------------------------------------------------------------- Panel / Card
-export function Panel({ title, subtitle, actions, children, className, bodyClass, noPad, icon: Icon }: {
+// 2026-12-08: headers show their title only - the one-line `subtitle` / `description` / `hint` props are still
+// accepted (no page breaks) but no longer rendered.
+export function Panel({ title, actions, children, className, bodyClass, noPad, icon: Icon }: {
   title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClass?: string; noPad?: boolean; icon?: LucideIcon
 }) {
   return (
@@ -101,10 +104,9 @@ export function Panel({ title, subtitle, actions, children, className, bodyClass
       {(title || actions) && (
         <header className="flex min-h-10 items-center justify-between gap-3 border-b border-line px-3.5 py-2">
           <div className="min-w-0">
-            <h2 className="flex items-center gap-1.5 truncate text-[12px] font-semibold uppercase tracking-[0.06em] text-fg-2">
-              {Icon && <Icon className="size-3.5" aria-hidden />}{title}
+            <h2 className="flex items-center gap-1.5 truncate text-[13px] font-semibold uppercase tracking-[0.06em] text-fg-2">
+              {Icon && <Icon className="size-4" aria-hidden />}{title}
             </h2>
-            {subtitle && <p className="truncate text-[11px] text-fg-3">{subtitle}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
         </header>
@@ -114,12 +116,11 @@ export function Panel({ title, subtitle, actions, children, className, bodyClass
   )
 }
 
-export function PageHeader({ title, description, actions, badge }: { title: string; description?: ReactNode; actions?: ReactNode; badge?: ReactNode }) {
+export function PageHeader({ title, actions, badge }: { title: string; description?: ReactNode; actions?: ReactNode; badge?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight text-fg">{title}{badge}</h1>
-        {description && <p className="mt-0.5 max-w-3xl text-[12.5px] text-fg-3">{description}</p>}
+        <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-fg">{title}{badge}</h1>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -127,12 +128,11 @@ export function PageHeader({ title, description, actions, badge }: { title: stri
 }
 
 // ---------------------------------------------------------------- Form controls
-export function Field({ label, hint, children, htmlFor }: { label: string; hint?: ReactNode; children: ReactNode; htmlFor?: string }) {
+export function Field({ label, children, htmlFor }: { label: string; hint?: ReactNode; children: ReactNode; htmlFor?: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={htmlFor} className="text-[11px] font-medium uppercase tracking-wide text-fg-3">{label}</label>
+      <label htmlFor={htmlFor} className="text-[12px] font-medium uppercase tracking-wide text-fg-3">{label}</label>
       {children}
-      {hint && <p className="text-[11px] text-fg-3">{hint}</p>}
     </div>
   )
 }
@@ -147,13 +147,12 @@ export function Select({ className, children, ...p }: SelectHTMLAttributes<HTMLS
   return <select className={cx(inputCls, 'pr-7', className)} {...p}>{children}</select>
 }
 
-export function Toggle({ checked, onChange, label, disabled, description }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; description?: string }) {
+export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; description?: string }) {
   const id = useId()
   return (
     <div className="flex items-start justify-between gap-3">
       <label htmlFor={id} className="min-w-0 cursor-pointer">
         <span className="block text-[13px] text-fg">{label}</span>
-        {description && <span className="block text-[11px] text-fg-3">{description}</span>}
       </label>
       <button
         id={id} role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}

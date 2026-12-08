@@ -5,7 +5,10 @@ import { AppShell } from '@/frontend/components/shell/AppShell'
 import { BRAND, MODULE_NAME } from '@/frontend/lib/module'
 
 export const metadata: Metadata = {
-  title: { default: `${BRAND} | ${MODULE_NAME}`, template: `%s · ${BRAND} ${MODULE_NAME}` },
+  // every tab starts with "Uniform Detection": "Uniform Detection · Analysis" (app/page.tsx sets its own: a layout's
+  // template does not apply to the page of the same segment)
+  title: { default: `${MODULE_NAME} · Overview`, template: `${MODULE_NAME} · %s` },
+  applicationName: `${BRAND} ${MODULE_NAME}`,
   description: 'AI uniform detection and compliance for uploaded CCTV images and videos.',
   icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }] },
 }

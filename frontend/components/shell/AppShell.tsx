@@ -12,11 +12,11 @@ import { useQuery } from '../../hooks/useQuery'
 import { ago, cx } from '../../lib/format'
 import { BRAND, MODULE_NAME } from '../../lib/module'
 import { useApp } from '../../stores/app'
-import { Dot, IconButton, Kbd } from '../ui/primitives'
+import { Button, Dot, IconButton, Kbd } from '../ui/primitives'
 import { Drawer, Toaster } from '../ui/overlay'
 import { EmptyState } from '../ui/states'
 import { STATUS_META, alertTitle } from '../ui/status'
-import { ALL_NAV, NAV, VISIBLE_NAV, navFor, type BadgeKey } from './nav'
+import { NAV, VISIBLE_NAV, navFor, type BadgeKey } from './nav'
 
 // ---------------------------------------------------------------- badge data (real API values)
 function useBadges(): Partial<Record<BadgeKey, number>> {
@@ -28,22 +28,26 @@ function useBadges(): Partial<Record<BadgeKey, number>> {
   }
 }
 
-/** Yatrikart wordmark + the active AI module (lib/module.ts). Logo is white; inverted in light theme. */
-export function Brand({ collapsed }: { collapsed?: boolean }) {
+/** Yatrikart wordmark + "Uniform Detection" (lib/module.ts) side by side. Logo is white; inverted in light theme.
+ *  Clicking it opens "/" from any page, which redirects to the Analysis page (the home page since 2026-12-08). */
+export function Brand({ collapsed, compact }: { collapsed?: boolean; compact?: boolean }) {
   return (
-    <div className={cx('flex h-16 shrink-0 items-center', collapsed ? 'justify-center px-0' : 'px-5')}>
+    <Link href="/" aria-label={`${BRAND} ${MODULE_NAME} — Home`} title="Home"
+      className={cx('flex shrink-0 items-center rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-info',
+        compact ? 'h-10' : 'h-16', collapsed ? 'justify-center px-0' : compact ? 'px-1' : 'px-5')}>
       {collapsed ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src="/brand/yatrikart-mark.png" alt={`${BRAND} · ${MODULE_NAME}`} title={`${BRAND} · ${MODULE_NAME}`}
           className="brand-logo h-6 w-auto select-none" draggable={false} />
       ) : (
-        <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/yatrikart-wordmark.png" alt={BRAND} className="brand-logo h-[19px] w-auto self-start select-none" draggable={false} />
-          <div className="truncate text-[9.5px] font-semibold uppercase tracking-[0.24em] text-fg-3">{MODULE_NAME}</div>
+          <img src="/brand/yatrikart-wordmark.png" alt={BRAND} className="brand-logo h-[18px] w-auto shrink-0 select-none" draggable={false} />
+          <span className="h-5 w-px shrink-0 bg-line-strong" aria-hidden />
+          <span className="text-[13px] font-semibold leading-tight text-fg">{MODULE_NAME}</span>
         </div>
       )}
-    </div>
+    </Link>
   )
 }
 
@@ -101,7 +105,6 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
           </div>
         ))}
       </div>
-      {!collapsed && <p className="px-5 pb-12 text-[10px] leading-4 text-fg-3">Clothing analysis only — no face recognition or identity detection.</p>}
     </nav>
   )
 }
@@ -137,9 +140,8 @@ function CommandPalette() {
     const ql = q.toLowerCase()
     const actions: Cmd[] = [
       { id: 'a-up', label: 'Upload CCTV media', group: 'Actions', run: () => go('/upload') },
-      { id: 'a-img', label: 'Analyse an image', group: 'Actions', run: () => go('/analysis/image') },
-      { id: 'a-vid', label: 'Analyse a video', group: 'Actions', run: () => go('/analysis/video') },
-      { id: 'a-alerts', label: 'View new alerts', group: 'Actions', run: () => go('/alerts?state=new') },
+      { id: 'a-img', label: 'Analyse an image', group: 'Actions', run: () => go('/analysis') },
+      { id: 'a-vid', label: 'Analyse a video', group: 'Actions', run: () => go('/analysis?mode=video') },
     ]
     const nav: Cmd[] = VISIBLE_NAV.map((n) => ({ id: `n-${n.href}`, label: `Go to ${n.label}`, hint: n.description, group: 'Navigation', run: () => go(n.href) }))
     const found: Cmd[] = []
@@ -193,35 +195,40 @@ function CommandPalette() {
   )
 }
 
-// ---------------------------------------------------------------- notification center
-function NotificationCenter({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { notices, markAllRead, connection } = useApp()
+// ---------------------------------------------------------------- alerts (bell in the top bar of every page)
+/** The latest alerts from the existing alerts API (GET /api/alerts); the full list is the Alerts page (/alerts). */
+function AlertsPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter()
-  useEffect(() => { if (open) markAllRead() }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const q = useQuery(open ? 'alerts:bell' : null, () => Api.alerts({ limit: 15 }), { poll: open ? 15000 : 0 })
+  const go = (href: string) => { onClose(); router.push(href) }
+  const list = q.data?.alerts ?? []
   return (
-    <Drawer open={open} onClose={onClose} title="Notifications" width="w-[400px]"
-      subtitle={connection === 'open' ? 'Uniform alerts from your analyses' : 'Backend not reachable'}>
-      {notices.length === 0 ? (
-        <EmptyState icon={Bell} title="No notifications yet" body="Confirmed NO UNIFORM results and persistent low-confidence results from your analyses appear here." />
-      ) : (
-        <ul className="flex flex-col gap-1.5">
-          {notices.map((n) => (
-            <li key={n.id}>
-              <button onClick={() => { if (n.href) { onClose(); router.push(n.href) } }}
-                className="flex w-full gap-2.5 rounded-md border border-line bg-panel-2 p-2.5 text-left hover:border-line-strong">
-                <Dot tone={n.tone} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[13px] font-medium text-fg">{n.title}</span>
-                    <span className="shrink-0 text-[11px] text-fg-3">{ago(n.ts)}</span>
-                  </div>
-                  <p className="truncate text-[12px] text-fg-3">{n.body}</p>
-                </div>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <Drawer open={open} onClose={onClose} title="Alerts" width="w-[420px]"
+      footer={<Button variant="primary" onClick={() => go('/alerts')}>Open all alerts</Button>}>
+      {q.error && !q.data ? <p className="text-[14px] text-crit">The alerts could not be loaded.</p>
+        : !q.data ? <p className="text-[14px] text-fg-3">Loading…</p>
+          : list.length === 0 ? <EmptyState icon={Bell} title="No alerts" />
+            : (
+              <ul className="flex flex-col gap-2">
+                {list.map((a) => (
+                  <li key={a.id}>
+                    <button onClick={() => go(`/alerts?id=${a.id}`)}
+                      className={cx('flex w-full gap-3 rounded-md border p-3 text-left hover:border-line-strong',
+                        a.state === 'new' ? 'border-crit/40 bg-crit-bg/40' : 'border-line bg-panel-2')}>
+                      <Dot tone={a.severity === 'crit' ? 'crit' : 'warn'} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-[14px] font-semibold text-fg">{alertTitle(a)}</span>
+                          <span className="shrink-0 text-[12px] text-fg-3">{ago(a.created_at)}</span>
+                        </div>
+                        <div className="truncate text-[13px] text-fg-2">{a.filename}</div>
+                      </div>
+                      {a.state === 'new' && <span className="self-start rounded-sm bg-crit px-1.5 py-0.5 text-[11px] font-bold text-white">NEW</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
     </Drawer>
   )
 }
@@ -230,8 +237,9 @@ function NotificationCenter({ open, onClose }: { open: boolean; onClose: () => v
 function Topbar() {
   const pathname = usePathname()
   const item = navFor(pathname)
-  const { setPaletteOpen, setMobileNavOpen, unread } = useApp()
+  const { setPaletteOpen, setMobileNavOpen, sidebarCollapsed } = useApp()
   const health = useQuery('health', Api.health, { poll: 20000 })
+  const unread = useBadges().newAlerts ?? 0        // alerts not yet acknowledged (GET /api/alerts -> new)
   const [notifOpen, setNotifOpen] = useState(false)
   const h = health.data
   const sysTone = health.error ? 'crit' : !h ? 'neutral' : h.status !== 'ok' ? 'crit' : h.uniform_classifier.state === 'ready' ? 'ok' : 'warn'
@@ -242,9 +250,10 @@ function Topbar() {
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-bg/90 px-3 backdrop-blur md:px-5">
       <IconButton icon={Menu} label="Open navigation" className="lg:hidden" onClick={() => setMobileNavOpen(true)} />
-      <div className="min-w-0">
-        <div className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-fg-3">{ALL_NAV.find((n) => n.href === item?.href)?.group ?? BRAND}</div>
-        <div className="truncate text-[13px] font-semibold text-fg">{item?.label ?? MODULE_NAME}</div>
+      {/* the logo + "Uniform Detection" when the sidebar (which carries it) is hidden or collapsed */}
+      <div className={cx('shrink-0', !sidebarCollapsed && 'lg:hidden')}><Brand compact /></div>
+      <div className="hidden min-w-0 sm:block">
+        <div className="truncate text-[15px] font-semibold text-fg">{item?.label ?? MODULE_NAME}</div>
       </div>
       <button onClick={() => setPaletteOpen(true)} aria-label="Open search (Ctrl+K)"
         className="mx-auto hidden h-8 w-full max-w-md items-center gap-2 rounded-md border border-line bg-panel px-2.5 text-[12px] text-fg-3 hover:border-line-strong md:flex">
@@ -257,11 +266,11 @@ function Topbar() {
           <Dot tone={sysTone} pulse={sysTone === 'ok'} /> {sysText}
         </span>
         <div className="relative">
-          <IconButton icon={Bell} label={`Notifications (${unread} unread)`} onClick={() => setNotifOpen(true)} />
-          {unread > 0 && <span className="pointer-events-none absolute right-1 top-1 flex size-3.5 items-center justify-center rounded-full bg-crit text-[9px] font-bold text-white">{unread > 9 ? '9+' : unread}</span>}
+          <IconButton icon={Bell} label={`Alerts (${unread} unread)`} onClick={() => setNotifOpen(true)} />
+          {unread > 0 && <span className="pointer-events-none absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-crit px-1 text-[10px] font-bold text-white">{unread > 99 ? '99+' : unread}</span>}
         </div>
       </div>
-      <NotificationCenter open={notifOpen} onClose={() => setNotifOpen(false)} />
+      <AlertsPanel open={notifOpen} onClose={() => setNotifOpen(false)} />
     </header>
   )
 }

@@ -238,7 +238,7 @@ export function AnalysisResult({ a, headerExtra }: { a: AnalysisDetail; headerEx
       </Panel>
 
       {video && (
-        <Panel title="Video analytics" icon={Timer}>
+        <Panel title="Uniform Detection Project" icon={Timer}>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
             <MetricCard label="Video duration" value={clock(a.duration_sec)} />
             <MetricCard label="Processing time" value={duration(a.processing_sec)} hint={a.device ? `on ${a.device.toUpperCase()}` : undefined} />

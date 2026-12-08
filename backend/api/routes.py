@@ -10,6 +10,7 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
+from backend.analysis import verdict
 from backend.analysis.compliance import TITLE
 from backend.analysis.media import kind_of, new_upload_path, probe
 from backend.analysis.runner import AnalysisFailed, start_analysis
@@ -220,6 +221,8 @@ def _analysis_out(a: dict) -> dict:
     files = a.get("files") or {}
     a = {k: v for k, v in a.items() if k not in ("files",)}
     a["status_title"] = TITLE.get(a.get("status") or "", None)
+    # added 2026-12-08: yes / no / not_assessed (+ reason, needs_review) from the status above - presentation only
+    a["verdict"] = verdict.from_status(a.get("status")) if a.get("state") == "done" else None
     a["files"] = {k: f"/api/analyses/{a['id']}/files/{k}" for k, v in files.items() if v}
     a["preview_url"] = f"/api/media/{a['media_id']}/preview.jpg"
     return a

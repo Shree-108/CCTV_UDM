@@ -9,7 +9,7 @@
 export type AppModule = 'uniform' | 'litter'
 
 export const MODULES: Record<AppModule, { name: string }> = {
-  uniform: { name: 'Uniform Compliance' },
+  uniform: { name: 'Uniform Detection' },
   litter: { name: 'Litter Detection' },
 }
 

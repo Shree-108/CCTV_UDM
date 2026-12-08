@@ -105,18 +105,23 @@ def detection_image(row: dict) -> Path | None:
     return _existing(row.get("annotated_image_path")) or _existing(row.get("original_image_path"))
 
 
-def highest_image_pic(s3c, bucket: str, csv_key: str) -> int:
-    """Highest pic<K> among the day's images already next to the CSV (<csv stem>_pic<K>...). Read-only."""
+def highest_image_pic(s3c, bucket: str, csv_key: str, image_prefix: str | None = None) -> int:
+    """Highest pic<K> among the day's images (<csv stem>_pic<K>...) already next to the CSV, or in `image_prefix`
+    when the images have their own folder. Read-only."""
     prefix, name = csv_key.rsplit("/", 1)
     stem = name.rsplit(".", 1)[0] + "_"
-    return s3.highest_pic(k for k in s3.list_keys(s3c, bucket, f"{prefix}/{stem}"))
+    folder = image_prefix.rstrip("/") if image_prefix else prefix
+    return s3.highest_pic(k for k in s3.list_keys(s3c, bucket, f"{folder}/{stem}"))
 
 
-def upload_images(s3c, bucket: str, csv_key: str, report_rows: list[dict], unique: str) -> int:
-    """Upload each row's detection image next to the day's CSV as <csv stem>_<img name><ext>. Never replaces
-    an object: when a different file already has that name, <csv stem>_<img name>_<unique><ext> is used.
-    Running it again is harmless (an identical object is left as it is). Returns the number of images in S3."""
-    prefix, name = csv_key.rsplit("/", 1)
+def upload_images(s3c, bucket: str, csv_key: str, report_rows: list[dict], unique: str,
+                  image_prefix: str | None = None) -> int:
+    """Upload each row's detection image next to the day's CSV (or into `image_prefix` when given) as
+    <csv stem>_<img name><ext>. Never replaces an object: when a different file already has that name,
+    <csv stem>_<img name>_<unique><ext> is used. Running it again is harmless (an identical object is left as it
+    is). Returns the number of images in S3."""
+    folder, name = csv_key.rsplit("/", 1)
+    prefix = image_prefix.rstrip("/") if image_prefix else folder
     stem = name.rsplit(".", 1)[0]
     n = 0
     for r in report_rows:
