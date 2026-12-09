@@ -14,7 +14,7 @@ from backend.extraction import detect, s3_batch
 from tests.test_compliance_reports import Person
 from tests.test_extraction import MEDIA
 from tests.test_frame_detection import real_model  # noqa: F401  (fixture re-used)
-from tests.test_s3_batch import BUCKET, HEADER, FakeS3, fake_s3, out_prefix  # noqa: F401  (fixture re-used)
+from tests.test_s3_batch import BUCKET, HEADER, FakeS3, fake_s3, out_prefix, scan_key  # noqa: F401  (fixture re-used)
 
 SCAN_DAY = "training_bot/12-2026/08-12-2026"
 
@@ -55,6 +55,22 @@ def test_layout_helpers():
                    f"{SCAN_DAY}/7/b.jpg": b"", f"{SCAN_DAY}/notes/": b"", "training_bot/12-2026/09-12-2026/9/c.jpg": b""})
     assert s3.list_carts(fake, BUCKET, date(2026, 12, 8)) == ["cart_7", "cart_54"]
     assert s3.input_keys(fake, BUCKET, date(2026, 12, 8), "cart_54") == [f"{SCAN_DAY}/54/a.jpg"]
+
+
+def test_scan_routes_need_the_api_key(client, fake_s3, ledger, monkeypatch):
+    fake = fake_s3(FakeS3({f"{SCAN_DAY}/54/selfie_a.jpg": b"x"}))
+    for method, url, body in (("post", "/api/v1/scan", {"date": "2026-12-08"}), ("get", "/api/v1/scan/x", None),
+                              ("post", "/api/s3/process", {"date": "08-12-2026", "carts": ["54"]}),
+                              ("get", "/api/s3/status", None), ("get", "/api/s3/process", None)):
+        call = getattr(client, method)
+        kw = {"json": body} if body else {}
+        assert call(url, headers={"X-API-Key": "wrong"}, **kw).status_code == 401, url
+        monkeypatch.delitem(client.headers, "X-API-Key")
+        assert call(url, **kw).status_code == 401, url
+        monkeypatch.setitem(client.headers, "X-API-Key", "test-scan-key")
+    monkeypatch.setenv("SCAN_API_KEY", "")
+    assert client.post("/api/v1/scan", json={"date": "2026-12-08"}).status_code == 503      # switched off
+    assert fake.puts == []                                                                  # nothing written
 
 
 def test_scan_validation(client, fake_s3, ledger):

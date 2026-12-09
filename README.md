@@ -55,12 +55,12 @@ replaced or deleted. Both are verified (size + SHA-256) before the job is shown 
 (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `SU_S3_BUCKET`). Choose the Card ID when starting
 an analysis; a failed upload is shown on the job with a Retry button.
 
-**S3 scan:** `POST /api/v1/scan` with `{"date": "2026-12-08"}` analyses every cart folder of that day,
+**S3 scan:** `POST /api/v1/scan` with `{"date": "2026-12-08"}` (header `X-API-Key` = `SCAN_API_KEY` from `.env`) analyses the selfie images of every cart folder of that day,
 `s3://ai-training-bot/training_bot/12-2026/08-12-2026/<cart_id>/` (the images and videos directly in it), and appends
 their rows to each cart's CSV above; poll `GET /api/v1/scan/{id}`. Files already scanned are skipped.
 
 ```bash
-curl --location 'http://127.0.0.1:8010/api/v1/scan' --header 'Content-Type: application/json' --data '{"date": "2026-12-08"}'
+curl --location 'http://127.0.0.1:8010/api/v1/scan' --header 'Content-Type: application/json'      --header "X-API-Key: $SCAN_API_KEY" --data '{"date": "2026-12-09"}'
 ```
 
 **Not included:** live CCTV / RTSP / NVR connections (only an interface for a future integration), user login

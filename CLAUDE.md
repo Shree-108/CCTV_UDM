@@ -45,7 +45,7 @@ There is no JS test runner and no ESLint config; frontend behaviour is checked w
    business CSVs.
 
 3. **S3 paths** (both reuse pipeline 1 via `S3BatchRunner.analyse_file`):
-   `POST /api/s3/process` (cart batch) and `POST /api/v1/scan` (`{"date": "YYYY-MM-DD"}`: every cart folder of the day, already-scanned files skipped via `storage/s3_batches/scanned.jsonl`): the images (analysed per image) and videos directly in the cart folder → rows in today's CSV; `<cart>.xlsx` local only, no login) and
+   `POST /api/s3/process` (cart batch) and `POST /api/v1/scan` (`{"date": "YYYY-MM-DD"}`, header `X-API-Key` = `SCAN_API_KEY`, as for `/api/s3/process`: every cart folder of the day, already-scanned files skipped via `storage/s3_batches/scanned.jsonl`): the images (analysed per image) and videos directly in the cart folder → rows in today's CSV; `<cart>.xlsx` local only, no login) and
    the admin **S3 Upload** page `/s3-upload` → `POST /api/s3/uploads` (`backend/extraction/s3_upload.py`, admin
    login `backend/core/auth.py`): one video → conditional PUT to the cart folder → analysis →
    rows appended to today's `card<N>_YYYY_MM_DD.csv` + detection images; completed only after both are verified in S3;

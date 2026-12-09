@@ -1,6 +1,6 @@
 """POST /api/v1/scan - scan one day in S3 and run uniform detection on every cart's selfie images.
 
-    curl --location 'http://127.0.0.1:8010/api/v1/scan' --header 'Content-Type: application/json'          --data '{"date": "2026-12-09"}'
+    curl --location 'http://127.0.0.1:8010/api/v1/scan' --header 'Content-Type: application/json'          --header "X-API-Key: $SCAN_API_KEY" --data '{"date": "2026-12-09"}'
 
 Reads   s3://ai-training-bot/training_bot/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/   - ONLY images whose file name contains
         "selfie" (counter_ / front_ / left_ / right_ images and any other file are never read)
@@ -15,12 +15,13 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.core import s3
+from backend.core.auth import require_scan_key
 
-router = APIRouter(prefix="/api/v1")
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_scan_key)])   # X-API-Key = SCAN_API_KEY
 
 
 class ScanIn(BaseModel):

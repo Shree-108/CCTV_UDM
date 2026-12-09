@@ -22,7 +22,7 @@ from backend.extraction.screenshots import remark
 from tests.test_compliance_reports import Person
 from tests.test_extraction import MEDIA
 from tests.test_frame_detection import empty_scene, make_video, real_model, wait  # noqa: F401  (fixture re-used)
-from tests.test_s3_batch import BUCKET, DAY, FakeS3, fake_s3, local_sheet, wait_batch  # noqa: F401  (fixture re-used)
+from tests.test_s3_batch import BUCKET, DAY, FakeS3, fake_s3, local_sheet, scan_key, wait_batch  # noqa: F401  (fixture re-used)
 
 FPS = 20
 

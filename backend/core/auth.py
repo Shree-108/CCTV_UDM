@@ -23,7 +23,7 @@ import secrets
 import threading
 import time
 
-from fastapi import HTTPException, Request
+from fastapi import Header, HTTPException, Request
 
 import backend.core.config  # noqa: F401 - loads the project's .env
 
@@ -140,3 +140,15 @@ if __name__ == "__main__":                         # python -m backend.core.auth
     if len(pw) < 10 or pw != getpass.getpass("Repeat: "):
         raise SystemExit("Passwords differ or are shorter than 10 characters.")
     print(f"SU_ADMIN_PASSWORD_HASH={hash_password(pw)}")
+
+
+# ------------------------------------------------------------------ API key of the S3 automation routes
+def require_scan_key(x_api_key: str | None = Header(None)) -> None:
+    """POST /api/v1/scan and the /api/s3/process batch routes write to S3, so they need the X-API-Key header
+    = SCAN_API_KEY from .env (read per request). Without a configured key they refuse every request (503).
+    The dashboard does not call them; cron / API callers do."""
+    expected = os.environ.get("SCAN_API_KEY", "").strip()
+    if not expected:
+        raise HTTPException(503, "This API is switched off: SCAN_API_KEY is not set in .env.")
+    if not x_api_key or not hmac.compare_digest(x_api_key.strip().encode(), expected.encode()):
+        raise HTTPException(401, "Missing or wrong X-API-Key header.")

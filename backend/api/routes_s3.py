@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.core import s3
+from backend.core.auth import require_scan_key
 
-router = APIRouter(prefix="/api/s3")
+router = APIRouter(prefix="/api/s3", dependencies=[Depends(require_scan_key)])   # X-API-Key = SCAN_API_KEY
 
 
 def st(request: Request):

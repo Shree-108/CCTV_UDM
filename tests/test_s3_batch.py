@@ -107,6 +107,12 @@ class FakeS3:
         return h
 
 
+@pytest.fixture(autouse=True)
+def scan_key(client, monkeypatch):
+    """/api/s3/process and /api/v1/scan need X-API-Key = SCAN_API_KEY (conftest sets it)."""
+    monkeypatch.setitem(client.headers, "X-API-Key", "test-scan-key")      # removed again after the test
+
+
 @pytest.fixture()
 def fake_s3(client, monkeypatch):
     def install(fake):

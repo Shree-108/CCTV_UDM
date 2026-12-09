@@ -35,7 +35,7 @@
 #   REPO_URL           repository to clone; an existing checkout's origin must be the same repository
 #                      [https://github.com/Shree-108/CCTV_UDM.git]. Private repository: use an SSH deploy
 #                      key (git@github.com:Shree-108/CCTV_UDM.git). Never put a token in the URL.
-#   BRANCH             branch to deploy [publish/cctv-udm]
+#   BRANCH             branch to deploy [main]
 #   PM2_APP_NAME       pm2 name prefix: <name>-api and <name>-web [yk-cctv-udm]
 #   APP_PORT           FastAPI port, always bound to 127.0.0.1 [8010]
 #   WEB_PORT           Next.js dashboard port [3010]
@@ -64,7 +64,7 @@ set -o errtrace            # the ERR trap below also fires inside functions
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="$(realpath -m "${APP_DIR:-$(dirname "$SCRIPT_DIR")}")"
 REPO_URL="${REPO_URL:-https://github.com/Shree-108/CCTV_UDM.git}"
-BRANCH="${BRANCH:-publish/cctv-udm}"
+BRANCH="${BRANCH:-main}"
 PM2_APP_NAME="${PM2_APP_NAME:-yk-cctv-udm}"
 APP_PORT="${APP_PORT:-8010}"
 WEB_PORT="${WEB_PORT:-3010}"
@@ -285,7 +285,39 @@ check_env() {   # $1 = strict (stop on problems) | warn ; prints key names and r
     SU_STORAGE_DIR SU_DB_PATH SU_MODELS_DIR SU_UNIFORM_CONFIG SU_UNIFORM_MODEL   data / model locations
   Template: cp .env.example .env"
   fi
+  local k missing=()
+  for k in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION SU_S3_BUCKET; do
+    [[ -n "$(env_value "$APP_DIR/.env" "$k")" ]] || missing+=("$k")
+  done
+  if (( ${#missing[@]} )); then
+    warn "S3 is not configured in $APP_DIR/.env - missing: ${missing[*]}. The dashboard works, but the S3 scan,
+  the cart batches and the report uploads fail until they are set (keys are read ONLY from .env, never ~/.aws or a role):
+    AWS_ACCESS_KEY_ID=...  AWS_SECRET_ACCESS_KEY=...  AWS_REGION=ap-south-1  SU_S3_BUCKET=ai-training-bot"
+  fi
+  [[ -n "$(env_value "$APP_DIR/.env" SCAN_API_KEY)" ]]     || warn "SCAN_API_KEY is not set in $APP_DIR/.env: POST /api/v1/scan and /api/s3/process refuse every request (503).
+  Create one: python3 -c 'import secrets; print(secrets.token_urlsafe(32))'  and send it as header X-API-Key."
+  local f perms
+  for f in "$APP_DIR/.env" "$APP_DIR/.env.local"; do
+    [[ -f "$f" ]] || continue
+    perms="$(stat -c %a "$f")"
+    [[ "${perms: -1}" == "0" && "${perms: -2:1}" == "0" ]]       || warn "$f is readable by other users (mode $perms). It holds secrets: chmod 600 $f"
+  done
   say "Data locations: storage $STORAGE_DIR | database $DB_PATH | model config $UNIFORM_CONFIG"
+}
+
+check_s3() {   # after the apps are healthy: can the API reach the bucket? Never prints the key or credentials.
+  local key out
+  key="$(env_value "$APP_DIR/.env" SCAN_API_KEY)"
+  if [[ -z "$key" ]]; then
+    warn "S3 check skipped: SCAN_API_KEY is not set in .env"; return 0
+  fi
+  if out="$(printf 'header = "X-API-Key: %s"\n' "$key" | curl -sS -m 30 -K - "http://127.0.0.1:$APP_PORT/api/s3/status" 2>&1)" \
+     && [[ "$out" == *'"ok":true'* ]]; then   # the key goes to curl on stdin, never on the command line
+    say "S3: $(pyexec -c 'import json,sys; print(json.load(sys.stdin)["message"])' <<<"$out" 2>/dev/null || echo reachable)"
+  else
+    warn "S3 is not reachable from this server: $(pyexec -c 'import json,sys; d=json.load(sys.stdin); print(d.get("message") or d.get("detail"))' <<<"$out" 2>/dev/null || echo "$out")
+  The app runs, but scans / report uploads will fail. Check SCAN_API_KEY, the AWS_* keys and SU_S3_BUCKET in .env (then pm2 restart $API_NAME)."
+  fi
 }
 
 active_jobs() {   # "<count> <details>" of queued / running jobs, read from the database (read-only)
@@ -695,6 +727,7 @@ if ! wait_healthy; then
   pm2 logs "$WEB_NAME" --lines 30 --nostream || true
   die "The apps did not become healthy within 3 minutes - see the logs above (pm2 logs $API_NAME)."
 fi
+check_s3
 pm2_boot_service
 
 say "Setup complete$([[ $registered == 1 ]] && echo ' (apps restarted with the rebuilt code)')"
@@ -712,8 +745,10 @@ Next steps
   1. Open a new shell (or: source ~/.nvm/nvm.sh) so 'pm2' and 'node' are on PATH.
   2. Nginx (configure separately): proxy  /api/  -> http://127.0.0.1:$APP_PORT   and  /  -> http://127.0.0.1:$WEB_PORT,
      client_max_body_size >= MAX_VIDEO_UPLOAD_MB (1024m by default), HTTPS. Open only 80/443 in the security group.
-  3. The app has NO login: restrict access (VPN / IP allow-list / Nginx auth) before real use.
-  4. Releases: bash deploy/deploy.sh
+  3. The dashboard has NO login: restrict access (VPN / IP allow-list / Nginx auth) before real use.
+     The S3 scan / batch API needs header X-API-Key = SCAN_API_KEY from .env.
+  4. Daily scan (optional): crontab -e, see deploy/README.md "Daily scan".
+  5. Releases: bash deploy/deploy.sh
 EOF
 say "pm2 apps"
 pm2 list
