@@ -9,7 +9,7 @@ s3_upload.py) finishes, its results are uploaded:
   generating_report  cart_report rows of the run (the same columns as the admin uploads' CSV and the
                      cart_<N>.xlsx) written to storage/extractions/<job>/detections/<run>/s3_report.csv
   uploading          the rows are appended to the processing day's CSV
-                     s3://<bucket>/<MM-YYYY>/<DD-MM-YYYY>/card_<N>/output_data/card<N>_YYYY_MM_DD.csv
+                     s3://<bucket>/detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-detection/card<N>_YYYY_MM_DD.csv
                      The day is TODAY in Asia/Kolkata when the upload first starts - never the video's date.
                      The day's first run creates the file; later runs append (s3.append_csv: download, add the
                      rows below, save to the same key; one header, earlier rows kept byte for byte, conditional
@@ -301,7 +301,7 @@ class S3OutputRunner:
             first = o.get("csv_first_row")
             if not first and o.get("day"):
                 # rows not in S3 yet: always the current layout for the day chosen first (a job that failed
-                # under an earlier layout, e.g. cart50/..., is filed in card_<N>/output_data/ on retry)
+                # under an earlier layout, e.g. card_50/output_data/, is filed in <cart_id>/uniform-detection/ on retry)
                 key = s3.daily_csv_key(s3.parse_day(o["day"]), o["cart"])
                 if key != o["key"]:
                     o = o | {"key": key, "sha256": None, "size_bytes": None}

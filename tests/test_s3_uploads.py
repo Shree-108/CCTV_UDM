@@ -18,10 +18,10 @@ from tests.test_frame_detection import real_model  # noqa: F401  (fixture re-use
 from tests.test_s3_batch import BUCKET, HEADER, FakeS3
 
 NVR = "20261104_20261104215126_20261104215614_192126.mp4"     # recording 04-11-2026 21:51:26
-DAY = "11-2026/04-11-2026"
-IN = f"{DAY}/cart_50/input_data/{NVR}"
+DAY = "training_bot/11-2026/04-11-2026"
+IN = f"{DAY}/50/{NVR}"
 TODAY = s3.today()                                            # output: the processing day, not the video's
-OUT = f"{TODAY:%m-%Y}/{TODAY:%d-%m-%Y}/card_50/output_data/"
+OUT = f"detection/{TODAY:%m-%Y}/{TODAY:%d-%m-%Y}/50/uniform-detection/"
 DAILY = f"card50_{TODAY:%Y_%m_%d}.csv"
 
 
@@ -225,7 +225,7 @@ def test_processing_failure_uploads_no_report(admin, fake):
     name = "20261104_20261104222309_20261104222440_195309.mp4"
     job = wait(admin, post(admin, name=name, data=VIDEO + b"\3").json()["id"])
     assert job["state"] == "failed" and job["failed_stage"] == "processing" and "weights not found" in job["error"]
-    assert job["input_verified"] and f"{DAY}/cart_50/input_data/{name}" in fake.objects
+    assert job["input_verified"] and f"{DAY}/50/{name}" in fake.objects
     assert fake.keys(OUT) == [] and job["report_url"] is None and job["report_rows"] is None
     assert admin.get(f"/api/s3/uploads/{job['id']}/report.csv").status_code == 404
 
@@ -250,7 +250,7 @@ def test_retry_resumes_without_duplicates(admin, fake, real_model, master_dir, m
 
 
 def test_failed_upload_is_retried_by_uploading_again(admin, fake):
-    fake.fail_put = lambda key: "input_data" in key
+    fake.fail_put = lambda key: "uniform-detection" not in key
     data = VIDEO + b"\1"
     job = wait(admin, post(admin, data=data).json()["id"])
     assert job["state"] == "failed" and job["failed_stage"] == "uploading" and not job["input_verified"]

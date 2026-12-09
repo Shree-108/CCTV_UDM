@@ -1,4 +1,4 @@
-"""The cart report uploaded to S3 by the cart batches: <cart>/output_data/<cart>.xlsx, in the layout of
+"""The cart report uploaded to S3 by the cart batches: the cart's results (local <cart>.xlsx), in the layout of
 the business sample (cart_50.xlsx): one row per sampled screenshot, in recording-time order.
 
   cart_id           the cart number (cart_50 -> 50)
@@ -110,8 +110,11 @@ def rows(cart: str, records: list[dict], start: int = 1) -> list[dict]:
     out, store, cid = [], store_name(cart), cart_id(cart)
     for n, r in enumerate(sorted(records, key=key), start):
         when = datetime.fromisoformat(r["recording_timestamp"]) if r["recording_timestamp"] else None
-        out.append({"cart_id": cid, "store": store, "date": when.replace(hour=0, minute=0, second=0, microsecond=0) if when else None,
-                    "time": when.time().replace(microsecond=0) if when else f"video {r['video_timestamp_hhmmss'][:8]}",
+        # an S3 image has no recording time: Date = its day folder ("day"), Time Stamp = "time_label" (blank)
+        out.append({"cart_id": cid, "store": store,
+                    "date": when.replace(hour=0, minute=0, second=0, microsecond=0) if when else r.get("day"),
+                    "time": when.time().replace(microsecond=0) if when
+                    else r["time_label"] if "time_label" in r else f"video {r['video_timestamp_hhmmss'][:8]}",
                     "img": f"pic{n}", "score": score(r), "remark": f"{n}. {remark(r)}",
                     "source_video": r["source_video"], "image_filename": r["image_filename"],
                     "original_image_path": r["original_image_path"],

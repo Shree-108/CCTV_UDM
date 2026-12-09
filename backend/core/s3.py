@@ -5,15 +5,18 @@ backend.core.config): AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (+ AWS_SESSION_TO
 AWS_REGION / AWS_DEFAULT_REGION. They are passed to boto3 explicitly (no ~/.aws files, no instance role) and
 are never logged, returned or written anywhere.
 
-Bucket layout:
-    s3://<bucket>/<MM-YYYY>/<DD-MM-YYYY>/<cart>/input_data/   videos to analyse (the recording's day)
-    s3://<bucket>/<MM-YYYY>/<DD-MM-YYYY>/card_<N>/output_data/  results, filed under the PROCESSING day
-                                                              (today, Asia/Kolkata - never the video's date)
+Bucket layout (user, 2026-12-09):
+    inputs   s3://ai-training-bot/training_bot/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/<files>
+             e.g. training_bot/12-2026/09-12-2026/54/selfie_8e0853bb78a3dc56.jpg (only files directly in the folder)
+    results  s3://ai-training-bot/detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-detection/
         card<N>_YYYY_MM_DD.csv          the day's CSV report; the day's first run creates it, every later run
                                         appends its rows (append_csv) - earlier rows are never changed
         card<N>_YYYY_MM_DD_pic<K>.jpg   the detection image of CSV row pic<K> (put_new: never replaced)
-    S3 has no real folders: the month / day / card_<N> / output_data "folders" are created by the first object
-    written under them and reused after. Nothing is ever deleted.
+    <cart_id> is the bare cart number (cart_54 -> 54). Bucket: SU_S3_BUCKET (default ai-training-bot); roots:
+    SU_S3_PREFIX (inputs, default training_bot) and SU_S3_OUTPUT_PREFIX (results, default detection).
+    The scan (POST /api/v1/scan) files results under the scanned day; the video pipelines under the PROCESSING
+    day (today, Asia/Kolkata). S3 has no real folders: they are created by the first object written under them.
+    Nothing is ever deleted.
 """
 from __future__ import annotations
 
@@ -24,7 +27,9 @@ from datetime import date, datetime, timedelta, timezone
 
 import backend.core.config  # noqa: F401 - loads the project's .env (AWS_* variables)
 
-DEFAULT_BUCKET = "yk-cctv-prediction"
+DEFAULT_BUCKET = "ai-training-bot"
+DEFAULT_PREFIX = "training_bot"
+DEFAULT_OUTPUT_PREFIX = "detection"
 CART_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -34,6 +39,16 @@ class S3Unavailable(RuntimeError):
 
 def bucket_name() -> str:
     return os.environ.get("SU_S3_BUCKET", "").strip() or DEFAULT_BUCKET
+
+
+def root_prefix() -> str:
+    """The root folder every month folder is under (SU_S3_PREFIX, default training_bot), without slashes."""
+    return os.environ.get("SU_S3_PREFIX", "").strip().strip("/") or DEFAULT_PREFIX
+
+
+def output_root() -> str:
+    """The root folder of the results (SU_S3_OUTPUT_PREFIX, default detection), without slashes."""
+    return os.environ.get("SU_S3_OUTPUT_PREFIX", "").strip().strip("/") or DEFAULT_OUTPUT_PREFIX
 
 
 def client():
@@ -68,6 +83,17 @@ def parse_day(value: str) -> date:
         raise ValueError(f"date must be DD-MM-YYYY, e.g. 30-10-2026 (got {value!r})")
 
 
+def parse_scan_day(value: str) -> date:
+    """POST /api/v1/scan's date: YYYY-MM-DD (e.g. 2026-12-08); the folder form DD-MM-YYYY is accepted too."""
+    try:
+        return datetime.strptime(value.strip(), "%Y-%m-%d").date()
+    except ValueError:
+        try:
+            return parse_day(value)
+        except ValueError:
+            raise ValueError(f"date must be YYYY-MM-DD, e.g. 2026-12-08 (got {value!r})")
+
+
 def cart_name(value: str) -> str:
     """'cart_78' as is; a bare number '78' becomes 'cart_78'."""
     v = value.strip()
@@ -79,14 +105,11 @@ def cart_name(value: str) -> str:
 
 
 def day_prefix(day: date) -> str:
-    return f"{day:%m-%Y}/{day:%d-%m-%Y}/"
+    """training_bot/MM-YYYY/DD-MM-YYYY/ (e.g. training_bot/12-2026/09-12-2026/)."""
+    return f"{root_prefix()}/{day:%m-%Y}/{day:%d-%m-%Y}/"
 
 
-def input_prefix(day: date, cart: str) -> str:
-    return f"{day_prefix(day)}{cart}/input_data/"
-
-
-OUTPUT_FOLDER = "output_data"
+OUTPUT_FOLDER = "uniform-detection"
 
 
 def card_number(cart: str) -> str:
@@ -95,12 +118,21 @@ def card_number(cart: str) -> str:
     return digits or cart
 
 
+def cart_prefix(day: date, cart: str) -> str:
+    """The cart's folder: training_bot/MM-YYYY/DD-MM-YYYY/<cart_id>/ (cart_54 -> .../54/)."""
+    return f"{day_prefix(day)}{card_number(cart)}/"
+
+
+def input_prefix(day: date, cart: str) -> str:
+    """Where a cart's inputs are: the files directly in its folder (see input_keys)."""
+    return cart_prefix(day, cart)
+
+
 def output_prefix(day: date, cart: str) -> str:
-    """The processing day's output folder: MM-YYYY/DD-MM-YYYY/card_<N>/output_data/ (e.g.
-    11-2026/09-11-2026/card_50/output_data/) - the same month / day folders as the input videos (day_prefix),
-    so an existing month folder is reused, never duplicated. The earlier YYYY_MM/DD/ layout is no longer
-    written to (its files are left as they are)."""
-    return f"{day_prefix(day)}card_{card_number(cart)}/{OUTPUT_FOLDER}/"
+    """The results folder: detection/MM-YYYY/DD-MM-YYYY/<cart_id>/uniform-detection/
+    (e.g. detection/12-2026/09-12-2026/54/uniform-detection/). Earlier layouts are no longer written to
+    (their files are left as they are)."""
+    return f"{output_root()}/{day:%m-%Y}/{day:%d-%m-%Y}/{card_number(cart)}/{OUTPUT_FOLDER}/"
 
 
 def check(s3c, bucket: str) -> dict:
@@ -298,6 +330,36 @@ def verify(s3c, bucket: str, key: str, size: int, sha256_hex: str) -> None:
     if got != (size, sha256_hex):
         raise RuntimeError(f"s3://{bucket}/{key} does not match the local file "
                            f"(size {got[0]} vs {size}, sha256 {got[1] or 'unknown'} vs {sha256_hex})")
+
+
+def input_keys(s3c, bucket: str, day: date, cart: str) -> list[str]:
+    """The cart's inputs: the objects directly in its folder (subfolders excluded)."""
+    prefix = input_prefix(day, cart)
+    return [k for k in list_keys(s3c, bucket, prefix) if "/" not in k[len(prefix):]]
+
+
+SELFIE = re.compile(r"selfie", re.IGNORECASE)
+
+
+def is_selfie(key: str) -> bool:
+    """A selfie photo: an image whose file name contains "selfie" (e.g. selfie_8e0853bb78a3dc56.jpg)."""
+    name = key.rsplit("/", 1)[-1]
+    return bool(SELFIE.search(name)) and name.lower().rsplit(".", 1)[-1] in ("jpg", "jpeg", "png", "webp")
+
+
+def list_carts(s3c, bucket: str, day: date) -> list[str]:
+    """The cart folders of a day (training_bot/MM-YYYY/DD-MM-YYYY/<cart_id>/, numeric) as cart names
+    (54 -> cart_54), in numeric order. Read-only."""
+    prefix, found = day_prefix(day), set()
+    for page in s3c.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix, Delimiter="/"):
+        for p in page.get("CommonPrefixes", []):
+            found.add(p["Prefix"][len(prefix):].strip("/"))
+        for o in page.get("Contents", []):              # a store that ignores Delimiter (tests' FakeS3)
+            rest = o["Key"][len(prefix):]
+            if "/" in rest:
+                found.add(rest.split("/", 1)[0])
+    # a cart folder is its number (54/); anything else in the day folder is not a cart and is left alone
+    return [f"cart_{n}" for n in sorted((n for n in found if n.isdigit()), key=int)]
 
 
 def list_keys(s3c, bucket: str, prefix: str) -> list[str]:

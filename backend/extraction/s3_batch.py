@@ -1,19 +1,21 @@
-"""Cart batches from S3: every video in s3://<bucket>/<MM-YYYY>/<DD-MM-YYYY>/<cart>/input_data/ goes
-through the quick sampled analysis (the same ExtractionRunner path as the dashboard, so the jobs also
-reach the master CSV). Results go to the processing day's output folder (today in Asia/Kolkata, not the
-input day folder), each video's rows appended and verified (s3_output.py):
+"""Cart batches from S3. Inputs: the files directly in s3://<bucket>/training_bot/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/.
+Results (appended and verified, s3_output.py):
 
-    <MM-YYYY>/<DD-MM-YYYY>/card_<N>/output_data/card<N>_YYYY_MM_DD.csv          the day's CSV
-    <MM-YYYY>/<DD-MM-YYYY>/card_<N>/output_data/card<N>_YYYY_MM_DD_pic<K>.jpg   each row's detection image
+    detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-detection/card<N>_YYYY_MM_DD.csv          the day's CSV
+    detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-detection/card<N>_YYYY_MM_DD_pic<K>.jpg   each row's detection image
 
-The cart's <cart>.xlsx (one row per sampled screenshot of all its videos) is written locally only.
+  scan    POST /api/v1/scan: every cart folder of a day; ONLY the selfie images (file name contains "selfie") are
+          read - no other image or file is downloaded. Results go under the SCANNED day. Files whose rows are
+          already in S3 from an earlier scan are skipped (ledger storage/s3_batches/scanned.jsonl).
+  batch   POST /api/s3/process: named carts; images and videos; results under the processing day (today, IST).
+          videos -> the quick sampled analysis (ExtractionRunner, so they also reach the master CSV); the recording
+          time is read from CCTV file names like 20261029_20261029183009_20261029183120_183009.mp4.
 
-The recording time is read from CCTV file names like 20261029_20261029183009_20261029183120_183009.mp4.
-Only videos are analysed (screenshots are sampled from videos); other files are listed as skipped.
-A screenshot that could not be analysed gets a blank score - it is never reported as non-uniform.
-Everything else stays local: the jobs' own files (storage/extractions/) and, per batch,
-storage/s3_batches/<id>/summary.json, <cart>/<cart>.xlsx and <cart>/pictures.csv (which picN is which screenshot).
-One batch runs at a time; batches are kept in memory and in summary.json.
+An image is one report row, analysed with the same per-frame functions as a video screenshot
+(detect.classify_frame / outcome_for / annotate): Date = the input day folder, Time Stamp blank (a photo has no
+recording time); images are not in the master CSV. A file that could not be analysed gets a blank score - it is
+never reported as non-uniform. Kept locally per batch: storage/s3_batches/<id>/summary.json, <cart>/<cart>.xlsx,
+<cart>/pictures.csv (which picN is which file) and <cart>/images/. One batch runs at a time.
 """
 from __future__ import annotations
 
@@ -29,16 +31,19 @@ import uuid
 from datetime import date, datetime
 from pathlib import Path
 
+import cv2
+
 from backend.analysis.media import kind_of, new_upload_path, probe
 from backend.core import s3
 from backend.core.config import STORAGE
 from backend.database.db import DB, now_iso
-from backend.extraction import cart_report
-from backend.extraction.runner import ExtractionRunner
+from backend.extraction import cart_report, detect, s3_output
+from backend.extraction.runner import ExtractionRejected, ExtractionRunner
 from backend.extraction.screenshots import DETECTION_FAILED, screenshot_results
 
 log = logging.getLogger(__name__)
 BATCHES = STORAGE / "s3_batches"
+LEDGER = BATCHES / "scanned.jsonl"      # one line per input file whose rows are verified in S3 (scans skip them)
 POLL_SECONDS = 1.0
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -68,13 +73,17 @@ class S3BatchRunner:
         except s3.S3Unavailable as e:
             return {"ok": False, "bucket": bucket, "credentials": None, "message": str(e)}
 
-    def create(self, day: date, carts: list[str], bucket: str, threshold: float | None = None) -> dict:
-        bid = f"s3-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
-        batch = {"id": bid, "created_at": now_iso(), "finished_at": None, "state": "queued", "error": None,
-                 "bucket": bucket, "date": f"{day:%d-%m-%Y}", "threshold": threshold,
+    def create(self, day: date, carts: list[str], bucket: str, threshold: float | None = None, *,
+               skip_scanned: bool = False, kind: str = "batch") -> dict:
+        """skip_scanned: files whose rows an earlier batch already put in S3 (the ledger) are skipped."""
+        bid = f"{'scan' if kind == 'scan' else 's3'}-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
+        batch = {"id": bid, "kind": kind, "created_at": now_iso(), "finished_at": None, "state": "queued",
+                 "error": None, "bucket": bucket, "date": f"{day:%d-%m-%Y}", "threshold": threshold,
+                 "skip_scanned": skip_scanned,
                  "carts": [{"cart": c, "state": "queued", "error": None, "report": None,
                             "input": f"s3://{bucket}/{s3.input_prefix(day, c)}",
-                            "output": f"s3://{bucket}/{s3.daily_csv_key(s3.today(), c)}", "files": []}
+                            "output": f"s3://{bucket}/{s3.daily_csv_key(day if kind == 'scan' else s3.today(), c)}",
+                            "files": []}
                            for c in carts]}
         with self._lock:
             self.batches[bid] = batch
@@ -132,14 +141,19 @@ class S3BatchRunner:
         bucket = batch["bucket"]
         self._set(cart, state="running")
         try:
-            keys = s3.list_keys(s3c, bucket, s3.input_prefix(day, cart["cart"]))
+            keys = s3.input_keys(s3c, bucket, day, cart["cart"])
         except Exception as e:  # noqa: BLE001
             self._set(cart, state="failed", error=f"Could not list {cart['input']}: {e}")
             return
+        scan = batch.get("kind") == "scan"
+        if scan:                                   # the scan reads the selfie images only, nothing else
+            keys = [k for k in keys if s3.is_selfie(k)]
         if not keys:
-            self._set(cart, state="failed", error=f"No files found in {cart['input']}")
+            self._set(cart, state="failed", error=f"No {'selfie image' if scan else 'files'} found in {cart['input']}")
             return
         records: list[dict] = []
+        scanned = self._ledger() if batch.get("skip_scanned") else {}
+        images: list[dict] = []
         for key in keys:
             if self._stop.is_set():
                 break
@@ -147,15 +161,28 @@ class S3BatchRunner:
                  "recording_start_time": None, "extraction_id": None, "detection_run_id": None, "screenshots": 0}
             with self._lock:
                 cart["files"].append(f)
-            if kind_of(f["name"]) != "video":
-                self._set(f, state="skipped", error="Not a video file; screenshots are sampled from videos only")
+            kind = kind_of(f["name"])
+            if f"{bucket}/{key}" in scanned:
+                self._set(f, state="skipped", error=f"Already scanned: its rows are in {scanned[f'{bucket}/{key}']}")
+                continue
+            if kind == "image":
+                f["kind"] = "image"
+                images.append(f)
+                continue
+            if kind != "video":
+                self._set(f, state="skipped", error="Not an image or video file")
                 continue
             try:
-                records += self.analyse_file(s3c, batch["bucket"], batch["threshold"], cart["cart"], f,
-                                             day=day)
+                got = self.analyse_file(s3c, batch["bucket"], batch["threshold"], cart["cart"], f, day=day)
+                records += got
+                if f["state"] == "done" and f.get("s3_csv"):
+                    self._remember(bucket, key, f["s3_csv"])
             except Exception as e:  # noqa: BLE001 - one bad file must not stop the cart
                 log.exception("S3 batch %s: %s failed", batch["id"], key)
                 self._set(f, state="failed", error=str(e))
+            self._save(batch)
+        if images and not self._stop.is_set():
+            records += self._run_images(s3c, batch, cart, images, day)
             self._save(batch)
 
         counts = {s: sum(f["state"] == s for f in cart["files"]) for s in ("done", "failed", "skipped")}
@@ -163,19 +190,20 @@ class S3BatchRunner:
                    "skipped": counts["skipped"], "screenshots": len(records)}
         if not records:
             self._set(cart, state="failed", summary=summary,
-                      error="No screenshot could be taken from the videos in input_data (see the files)")
+                      error=("Every file was already scanned (see the files)" if counts["skipped"] == len(cart["files"])
+                             else "No screenshot or image could be analysed in the cart folder (see the files)"))
             return
         rows = cart_report.rows(cart["cart"], records)
         local = BATCHES / batch["id"] / cart["cart"]
         xlsx = cart_report.write_xlsx(local / f"{cart['cart']}.xlsx", rows)
         with open(local / "pictures.csv", "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
-            w.writerow(["img name", "source_video", "image_filename", "original_image_path"])
+            w.writerow(["img name", "source_file", "image_filename", "original_image_path"])
             w.writerows([r["img"], r["source_video"], r["image_filename"], r["original_image_path"]] for r in rows)
         # the xlsx stays local (only the CSV goes to S3); report = the day's CSV the videos' rows went to
         csv_uris = sorted({f["s3_csv"] for f in cart["files"] if f.get("s3_csv")})
         self._set(cart, state="done", summary=summary, report=csv_uris[0] if csv_uris else None,
-                  error=None if not counts["failed"] else f"{counts['failed']} video(s) could not be analysed (see the files)")
+                  error=None if not counts["failed"] else f"{counts['failed']} file(s) could not be analysed (see the files)")
 
     def analyse_file(self, s3c, bucket: str, threshold: float | None, cart: str, f: dict, *,
                      s3_output: bool = True, day: date | None = None) -> list[dict]:
@@ -183,7 +211,7 @@ class S3BatchRunner:
         (screenshots.screenshot_results). Also used by the admin uploads (s3_upload.py, s3_output=False: they
         upload their own CSV). `f` is updated while it runs: state downloading -> processing -> done / failed,
         media_id, extraction_id, ... With s3_output the video's CSV is uploaded to
-        the processing day's card_<N>/output_data/ CSV and the file is "done" only once it is verified there (f["s3_csv"])."""
+        the processing day's <cart_id>/uniform-detection/ CSV and the file is "done" only once it is verified there (f["s3_csv"])."""
         self._set(f, state="downloading")
         path = new_upload_path(f["name"])
         try:
@@ -226,6 +254,95 @@ class S3BatchRunner:
         else:
             self._set(f, state="done", s3_csv=f"s3://{out['bucket']}/{out['key']}" if out else None)
         return records
+
+    # ------------------------------------------------------------------ images
+    def _run_images(self, s3c, batch: dict, cart: dict, files: list[dict], day: date) -> list[dict]:
+        """Analyse each image as one screenshot, then append their rows to today's CSV and upload their
+        detection images (the same append_rows / upload_images as every video run). The images are "done"
+        only once both are verified in S3. Returns their records (for the local xlsx)."""
+        bucket, name = batch["bucket"], cart["cart"]
+        local = BATCHES / batch["id"] / name / "images"
+        local.mkdir(parents=True, exist_ok=True)
+        try:
+            version, _sha = self.extractions.model_check()
+            cfg = self.extractions.settings.get()
+            models = self.extractions.models.get(cfg)
+        except ExtractionRejected as e:
+            for f in files:
+                self._set(f, state="failed", error=str(e))
+            return []
+        threshold = float(batch["threshold"] or cfg["uniform_confidence"])
+        label = version.split(" · ")[0]
+        records, analysed = [], []
+        for f in files:
+            if self._stop.is_set():
+                break
+            self._set(f, state="processing")
+            rec = {"processing_status": "failed", "people": [], "recording_timestamp": None, "day": day,
+                   "time_label": "", "source_video": f["name"], "video_timestamp_seconds": 0,
+                   "video_timestamp_hhmmss": "", "image_filename": f["name"], "original_image_path": "",
+                   "annotated_image_path": ""}
+            try:
+                path = local / s3.safe_filename(f["name"])
+                s3c.download_file(bucket, f["key"], str(path))
+                rec["original_image_path"] = str(path)
+                img = cv2.imread(str(path))
+                if img is None:
+                    raise ValueError("the file is not a readable image")
+                people = detect.classify_frame(img, models, cfg, threshold)
+                outcome, reason = detect.outcome_for(people)
+                ann = local / f"annotated_{path.stem}.jpg"
+                ok = cv2.imwrite(str(ann), detect.annotate(img, people, outcome, threshold, label),
+                                 [cv2.IMWRITE_JPEG_QUALITY, 90])
+                rec |= {"processing_status": "ok" if ok else "annotation_failed",
+                        "annotated_image_path": str(ann) if ok else "",
+                        "people": [{"type": detect.DETECTION_TYPE.get(p.label, p.label),
+                                    "confidence": p.extra.get("uniform_prob")} for p in people]}
+                self._set(f, prediction=outcome, people=len(people), review_reason=reason, screenshots=1)
+                analysed.append(f)
+            except Exception as e:  # noqa: BLE001 - listed with a blank score, never as non-uniform
+                log.warning("S3 batch %s: image %s could not be analysed: %s", batch["id"], f["key"], e)
+                self._set(f, state="failed", error=f"Image could not be analysed: {e}", screenshots=1)
+            records.append(rec)
+        if not records:
+            return []
+        # the scan: the scanned day (detection/<month>/<day>/...); a batch: the processing day (today, IST)
+        key = s3.daily_csv_key(day if batch.get("kind") == "scan" else s3.today(), name)
+        uri = f"s3://{bucket}/{key}"
+        try:
+            first = s3_output.append_rows(s3c, bucket, key, name, records, local / "daily.csv",
+                                          already=None, on_prepared=lambda size, sha: None)
+            s3_output.upload_images(s3c, bucket, key, cart_report.rows(name, records, first), batch["id"])
+        except Exception as e:  # noqa: BLE001
+            msg = s3_output.describe_error(e)
+            for f in analysed:
+                self._set(f, state="failed", error=f"The image's row could not be uploaded to S3: {msg}")
+            return records
+        for f in files:
+            if any(f is a for a in analysed):
+                self._set(f, state="done", s3_csv=uri)
+            if f["state"] in ("done", "failed") and f.get("screenshots"):
+                self._remember(bucket, f["key"], uri)        # its row (even a blank-score one) is in S3
+        return records
+
+    # ------------------------------------------------------------------ ledger of scanned files
+    def _ledger(self) -> dict[str, str]:
+        out = {}
+        try:
+            for line in LEDGER.read_text(encoding="utf-8").splitlines():
+                try:
+                    e = json.loads(line)
+                    out[e["object"]] = e["csv"]
+                except (ValueError, KeyError):
+                    continue                                 # a torn last line after a crash
+        except FileNotFoundError:
+            pass
+        return out
+
+    def _remember(self, bucket: str, key: str, csv_uri: str) -> None:
+        LEDGER.parent.mkdir(parents=True, exist_ok=True)
+        with self._lock, open(LEDGER, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"object": f"{bucket}/{key}", "csv": csv_uri, "at": now_iso()}) + "\n")
 
     def _wait(self, jid: str) -> tuple[dict, dict | None]:
         """Until the extraction, its automatic detection run and (S3 output) the run's CSV upload have finished."""

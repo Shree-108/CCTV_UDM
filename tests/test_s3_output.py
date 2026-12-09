@@ -1,8 +1,8 @@
 """Every analysed video's CSV rows and detection images go to S3 (backend/extraction/s3_output.py): the Video
 Analysis / Results Dashboard path (POST /api/extractions) against an in-memory S3 stand-in.
 
-    s3://<bucket>/<MM-YYYY>/<DD-MM-YYYY>/card_50/output_data/card50_YYYY_MM_DD.csv          (today, Asia/Kolkata)
-    s3://<bucket>/<MM-YYYY>/<DD-MM-YYYY>/card_50/output_data/card50_YYYY_MM_DD_pic<K>.jpg
+    s3://<bucket>/detection/<MM-YYYY>/<DD-MM-YYYY>/50/uniform-detection/card50_YYYY_MM_DD.csv          (today, Asia/Kolkata)
+    s3://<bucket>/detection/<MM-YYYY>/<DD-MM-YYYY>/50/uniform-detection/card50_YYYY_MM_DD_pic<K>.jpg
 
 The day's first run creates the CSV and later runs append (one header, earlier rows intact, no duplicates on
 retries); numbering continues after the highest existing pic<K>; nothing is replaced or deleted; no cart50/."""
@@ -22,7 +22,7 @@ from tests.test_s3_batch import BUCKET, HEADER, FakeS3
 
 NVR = "20261104_20261104215126_20261104215614_192126.mp4"     # recording 04-11-2026 21:51:26
 TODAY = s3.today()                                            # the processing day decides the folder
-OUT = f"{TODAY:%m-%Y}/{TODAY:%d-%m-%Y}/card_50/output_data/"
+OUT = f"detection/{TODAY:%m-%Y}/{TODAY:%d-%m-%Y}/50/uniform-detection/"
 STEM = f"card50_{TODAY:%Y_%m_%d}"
 KEY = f"{OUT}{STEM}.csv"
 
@@ -76,9 +76,9 @@ def finished(client, eid, timeout=120):
 
 def test_layout_and_processing_day():
     d = date(2026, 11, 8)
-    assert s3.output_prefix(d, "cart_50") == "11-2026/08-11-2026/card_50/output_data/"
+    assert s3.output_prefix(d, "cart_50") == "detection/11-2026/08-11-2026/50/uniform-detection/"
     assert s3.daily_csv_name(d, "cart_50") == "card50_2026_11_08.csv"
-    assert s3.daily_csv_key(d, "cart_50") == "11-2026/08-11-2026/card_50/output_data/card50_2026_11_08.csv"
+    assert s3.daily_csv_key(d, "cart_50") == "detection/11-2026/08-11-2026/50/uniform-detection/card50_2026_11_08.csv"
     assert s3.today() == datetime.now(s3.IST).date() and s3.IST.utcoffset(None).total_seconds() == 5.5 * 3600
     assert s3.highest_pic(["x/card50_2026_11_08_pic12.jpg", "card50_2026_11_08_pic3_det-1.jpg", "a.csv"]) == 12
     assert s3.highest_pic([["50", "s", "", "t", "pic7", "", "7. person1 ..."]]) == 7
@@ -101,7 +101,7 @@ def test_run1_creates_the_daily_csv_and_images(client, fake):
     assert o["key"] == KEY and o["s3_uri"] == f"s3://{BUCKET}/{KEY}" and fake.puts[0] == KEY
     # filed under TODAY, although the file name says the video was recorded on 04-11-2026; no cart50/
     assert (o["cart"], o["day"], o["day_source"], o["folder"]) == (
-        "cart_50", f"{TODAY:%d-%m-%Y}", "processing_date", "output_data")
+        "cart_50", f"{TODAY:%d-%m-%Y}", "processing_date", "uniform-detection")
     assert set(fake.objects) == {KEY, *[image(i) for i in range(1, 5)]} and not fake.keys("cart50")
     assert fake.content_types[KEY] == "text/csv" and o["size_bytes"] == len(fake.objects[KEY]) > 0
     assert "report_path" not in o and run["s3_output"] == o                        # no local paths in the API
@@ -207,7 +207,7 @@ def test_concurrent_write_is_merged_not_lost(client, fake):
 def test_lost_put_response_does_not_append_twice(tmp_path):
     """The PUT lands but its response is lost: the append is recognised as done, and a later attempt that
     knows the SHA-256 it wrote does not add the rows again - even after another run appended."""
-    key = "11-2026/06-11-2026/card_50/output_data/card50_2026_11_06.csv"
+    key = "detection/11-2026/06-11-2026/50/uniform-detection/card50_2026_11_06.csv"
     fake = FakeS3({key: HISTORY})
     real_put = fake.put_object
 
@@ -233,7 +233,7 @@ def test_lost_put_response_does_not_append_twice(tmp_path):
 
 
 def test_job_failed_under_the_cart50_layout_is_filed_in_card_50_on_retry(client, fake):
-    """Jobs that failed while the destination was cart50/... (never created) go to card_50/output_data/."""
+    """Jobs that failed while the destination was cart50/... (never created) go to detection/.../50/uniform-detection/."""
     s = client.app.state.app_state
     fake.fail_put = lambda key: True
     j = finished(client, start(client, card_id=50))
@@ -243,7 +243,7 @@ def test_job_failed_under_the_cart50_layout_is_filed_in_card_50_on_retry(client,
     fake.fail_put = lambda key: False
     assert client.post(f"/api/detection-runs/{rid}/s3-output/retry", json={}).status_code == 202
     o = finished(client, j["id"])["s3_output"]
-    assert o["state"] == "completed" and o["key"] == KEY and o["folder"] == "output_data"
+    assert o["state"] == "completed" and o["key"] == KEY and o["folder"] == "uniform-detection"
     assert not fake.keys("cart50") and len(rows_of(fake.objects[KEY])[1]) == 4
 
 
@@ -334,9 +334,9 @@ def test_report_is_filed_under_the_captured_date(client, fake):
     day = TODAY - timedelta(days=1)
     eid = start(client, card_id=50, captured_date=f"{day:%d-%m-%Y}")
     o = finished(client, eid)["s3_output"]
-    key = f"{day:%m-%Y}/{day:%d-%m-%Y}/card_50/output_data/card50_{day:%Y_%m_%d}.csv"
+    key = f"detection/{day:%m-%Y}/{day:%d-%m-%Y}/50/uniform-detection/card50_{day:%Y_%m_%d}.csv"
     assert o["state"] == "completed" and (o["key"], o["day"], o["day_source"]) == (key, f"{day:%d-%m-%Y}", "captured_date")
-    assert key in fake.objects and fake.keys(f"{day:%m-%Y}/{day:%d-%m-%Y}/card_50/output_data/")
+    assert key in fake.objects and fake.keys(f"detection/{day:%m-%Y}/{day:%d-%m-%Y}/50/uniform-detection/")
     assert not fake.keys(OUT) or TODAY == day                                       # nothing in today's folder
 
 

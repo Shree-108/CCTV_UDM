@@ -47,13 +47,21 @@ and dataset tools for training.
 
 **S3:** every analysed video is treated as today's video (Asia/Kolkata, never the recording date). Its report
 rows are appended automatically to today's CSV
-`s3://<bucket>/<MM-YYYY>/<DD-MM-YYYY>/card_<N>/output_data/card<N>_YYYY_MM_DD.csv` (e.g.
-`11-2026/08-11-2026/card_50/output_data/card50_2026_11_08.csv`): the day's first run creates it, later runs append (one
+`s3://ai-training-bot/detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-detection/card<N>_YYYY_MM_DD.csv` (e.g.
+`detection/12-2026/09-12-2026/54/uniform-detection/card54_2026_12_09.csv`): the day's first run creates it, later runs append (one
 header, earlier rows never changed, no duplicates on retries). Each row's detection image goes next to it as
 `card<N>_YYYY_MM_DD_pic<K>.jpg`; numbering continues after the highest existing pic<K> and nothing is ever
 replaced or deleted. Both are verified (size + SHA-256) before the job is shown as completed. Credentials, bucket and region come only from `.env`
 (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `SU_S3_BUCKET`). Choose the Card ID when starting
 an analysis; a failed upload is shown on the job with a Retry button.
+
+**S3 scan:** `POST /api/v1/scan` with `{"date": "2026-12-08"}` analyses every cart folder of that day,
+`s3://ai-training-bot/training_bot/12-2026/08-12-2026/<cart_id>/` (the images and videos directly in it), and appends
+their rows to each cart's CSV above; poll `GET /api/v1/scan/{id}`. Files already scanned are skipped.
+
+```bash
+curl --location 'http://127.0.0.1:8010/api/v1/scan' --header 'Content-Type: application/json' --data '{"date": "2026-12-08"}'
+```
 
 **Not included:** live CCTV / RTSP / NVR connections (only an interface for a future integration), user login
 (except the admin S3 Upload page).

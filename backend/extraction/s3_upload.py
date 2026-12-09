@@ -4,14 +4,14 @@ quick sampled analysis, and its report goes back to S3 as a CSV.
     queued -> uploading -> processing -> generating_report -> uploading_output -> uploading_images -> completed
                                                                                                     (or failed)
 
-  uploading          the received video is written to <MM-YYYY>/<DD-MM-YYYY>/cart_<N>/input_data/<name>
+  uploading          the received video is written to training_bot/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/<name>
                      with a conditional PUT (never over an existing object) and verified (size + SHA-256)
   processing         S3BatchRunner.analyse_file: download from S3, extraction + uniform detection
                      (the same path as the cart batches, so the job also reaches the master CSV)
   generating_report  cart_report rows (the cart_<N>.xlsx columns) written as this video's own CSV (local; the
                      admin portal shows / downloads it)
   uploading_output   the rows are appended to the processing day's CSV (today in Asia/Kolkata, never the
-                     video's date) <MM-YYYY>/<DD-MM-YYYY>/card_<N>/output_data/card<N>_YYYY_MM_DD.csv - the day's first
+                     video's date) detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-detection/card<N>_YYYY_MM_DD.csv - the day's first
                      job creates it (s3.append_csv: earlier rows kept, conditional write, numbering continues
                      after the highest pic<K>) - and verified
   uploading_images   each row's detection image next to the CSV, card<N>_YYYY_MM_DD_pic<K>.jpg (never replaced;

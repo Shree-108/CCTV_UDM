@@ -6,7 +6,9 @@ Run from the project root:
 Inputs: uploaded images/videos, and scheduled captures from LOCAL camera sources
 (backend/capture/: a folder of images or a video file). Live CCTV (RTSP/ONVIF/NVR) is
 not enabled until authorised access exists; it would plug in as another capture source.
-S3: POST /api/s3/process analyses a cart's input_data videos and uploads the results to output_data;
+S3: POST /api/s3/process analyses a cart folder's images / videos and uploads the results to
+detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-detection/; POST /api/v1/scan does it for the selfie images of every
+cart folder of a day (training_bot/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/);
 POST /api/s3/uploads (admin login) stores one uploaded video in S3, analyses it and uploads its CSV.
 
 SU_CAPTURE_SCHEDULER=off disables the background capture scheduler (manual captures still work).
@@ -32,6 +34,7 @@ from backend.api.routes_results import router as results_router
 from backend.api.routes_auth import router as auth_router
 from backend.api.routes_s3 import router as s3_router
 from backend.api.routes_s3_uploads import router as s3_uploads_router
+from backend.api.routes_scan import router as scan_router
 from backend.capture.service import CaptureService
 from backend.core.config import CORS_ORIGINS, DB_PATH
 from backend.core.settings import Settings
@@ -104,6 +107,7 @@ def create_app(state: AppState | None = None, preload: bool = True) -> FastAPI:
     app.include_router(s3_router)
     app.include_router(auth_router)
     app.include_router(s3_uploads_router)
+    app.include_router(scan_router)                # POST /api/v1/scan (selfies of every cart folder of a day)
     app.include_router(media_analysis_router)      # POST /api/analyze/media (standalone image / short video API)
     return app
 

@@ -54,9 +54,9 @@ class LocalStorage:
             "mode": self.name, "path": rel(STORAGE), "frames_path": rel(STORAGE / "extractions"),
             "s3": {"configured": bool(bucket), "bucket": bucket or None, "uploads_enabled": False,
                    "note": ("Screenshots and annotated images are kept on this PC's local disk. Every analysed video's "
-                            "CSV rows are appended to today's MM-YYYY/DD-MM-YYYY/card_<N>/output_data/card<N>_YYYY_MM_DD.csv in "
+                            "CSV rows are appended to today's detection/MM-YYYY/DD-MM-YYYY/<cart_id>/uniform-detection/card<N>_YYYY_MM_DD.csv in "
                             "S3 with each row's detection image next to it (card<N>_YYYY_MM_DD_pic<K>.jpg), verified "
-                            "there; the admin S3 Upload page also stores the input video in input_data.")},
+                            "there; the admin S3 Upload page also stores the input video in the cart folder.")},
         }
 
 

@@ -312,7 +312,7 @@ export interface Extraction {
 export type S3OutputState = 'queued' | 'generating_report' | 'uploading' | 'uploading_images' | 'completed' | 'failed'
 
 /** The CSV rows + detection images of one detection run, appended to today's (Asia/Kolkata)
- *  s3://<bucket>/<MM-YYYY>/<DD-MM-YYYY>/card_<N>/output_data/card<N>_YYYY_MM_DD.csv. */
+ *  s3://<bucket>/detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-detection/card<N>_YYYY_MM_DD.csv. */
 export interface S3Output {
   run_id: string
   extraction_id: string
@@ -782,7 +782,7 @@ export interface S3Card { card_id: number; cart: string; store_name: string }
 
 export type S3UploadState = 'queued' | 'uploading' | 'processing' | 'generating_report' | 'uploading_output' | 'uploading_images' | 'completed' | 'failed'
 
-/** Admin video upload: S3 input_data -> analysis -> CSV in output_data (GET /api/s3/uploads/{id}). */
+/** Admin video upload: S3 cart folder -> analysis -> CSV in uniform-detection (GET /api/s3/uploads/{id}). */
 export interface S3Upload {
   id: string; created_at: string; updated_at: string; finished_at: string | null; created_by: string | null
   card_id: number; cart: string; store_name: string | null

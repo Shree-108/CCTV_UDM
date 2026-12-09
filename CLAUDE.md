@@ -29,10 +29,10 @@ There is no JS test runner and no ESLint config; frontend behaviour is checked w
    (`classify_frame` per screenshot: person detector + per-person classifier) → reports →
    `business_csv.write` (per-job CSV) → `master_csv.append` → run marked `done` →
    `s3_output.py` (`S3OutputRunner`, own worker thread): the run's rows (cart_report columns) are appended to
-   TODAY's CSV `<MM-YYYY>/<DD-MM-YYYY>/card_<N>/output_data/card<N>_YYYY_MM_DD.csv` (`s3.today()` = Asia/Kolkata date at
+   TODAY's CSV `detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-detection/card<N>_YYYY_MM_DD.csv` (bucket `ai-training-bot`; `<cart_id>` = bare number, e.g. `54`) (`s3.today()` = Asia/Kolkata date at
    run time, never the video's date; `s3.append_csv`) and verified (size + SHA-256), then each row's detection image
    goes next to it as `card<N>_YYYY_MM_DD_pic<K>.jpg` (`upload_images`, `s3.put_new`, never replaced). Numbering
-   continues after the highest pic<K> in the CSV or the folder. Never use / create a `cart50/` root (user, 2026-11-08).
+   continues after the highest pic<K> in the CSV or the folder. All keys come from `backend/core/s3.py` (`day_prefix` / `cart_prefix` / `output_prefix`); layout `s3://ai-training-bot/training_bot/<month>/<date>/<cart_id>/` (user, 2026-12-09).
    The job's `status` is `completed` only after both; a failed upload is `failed` with a Retry
    (`POST /api/detection-runs/{id}/s3-output/retry`, optionally with the missing Card ID). `csv_first_row` marks the
    rows as in S3, so a retry never appends them twice. Cart = the job's `card_id` (or a store ID that is a
@@ -45,11 +45,11 @@ There is no JS test runner and no ESLint config; frontend behaviour is checked w
    business CSVs.
 
 3. **S3 paths** (both reuse pipeline 1 via `S3BatchRunner.analyse_file`):
-   `POST /api/s3/process` (cart batch: every video in a day's `input_data` → rows in today's CSV; `<cart>.xlsx` local only, no login) and
+   `POST /api/s3/process` (cart batch) and `POST /api/v1/scan` (`{"date": "YYYY-MM-DD"}`: every cart folder of the day, already-scanned files skipped via `storage/s3_batches/scanned.jsonl`): the images (analysed per image) and videos directly in the cart folder → rows in today's CSV; `<cart>.xlsx` local only, no login) and
    the admin **S3 Upload** page `/s3-upload` → `POST /api/s3/uploads` (`backend/extraction/s3_upload.py`, admin
-   login `backend/core/auth.py`): one video → conditional PUT to `input_data` → analysis →
+   login `backend/core/auth.py`): one video → conditional PUT to the cart folder → analysis →
    rows appended to today's `card<N>_YYYY_MM_DD.csv` + detection images; completed only after both are verified in S3;
-   same video + card = one job. Input videos stay in `<MM-YYYY>/<DD-MM-YYYY>/<cart>/input_data/`.
+   same video + card = one job. Inputs stay directly in `training_bot/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/`; outputs in `detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-detection/`.
 
 ## Key modules
 

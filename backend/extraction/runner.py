@@ -7,7 +7,7 @@ prevention, background execution, cancel.
   * Every job writes to its own new folder, so results are never overwritten.
   * Jobs that were queued/running when the server stopped are marked "interrupted" at start-up.
   * S3 output: every finished detection run of a job created with s3_output (the default) is handed to
-    `on_run_done` (backend/extraction/s3_output.py), which uploads its CSV to the cart's output_data folder.
+    `on_run_done` (backend/extraction/s3_output.py), which uploads its CSV to the cart's detection/.../uniform-detection/ folder.
 """
 from __future__ import annotations
 
@@ -212,7 +212,7 @@ class ExtractionRunner:
         `new_run`. A random job is identical only when the same seed was given explicitly.
 
         With `s3_output` (default) the CSV of every finished detection run is uploaded to
-        s3://<bucket>/<MM-YYYY>/<DD-MM-YYYY>/card_<N>/output_data/ (the processing day) and verified; the admin uploads pass False
+        s3://<bucket>/detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-detection/ (the processing day) and verified; the admin uploads pass False
         because they upload their own CSV."""
         cfg = self.settings.get()
         if strategy is None:                 # API caller gave no strategy: interval if an interval was given

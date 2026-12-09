@@ -98,7 +98,7 @@ export const Api = {
   login: (username: string, password: string) => api<{ username: string }>('/api/auth/login', { body: { username, password } }),
   logout: () => api<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
   s3Cards: () => api<{ cards: S3Card[] }>('/api/s3/cards'),
-  /** Video -> S3 input_data -> analysis -> CSV in output_data. 202 new / retried job, 200 duplicate. */
+  /** Video -> S3 cart folder -> analysis -> CSV in uniform-detection. 202 new / retried job, 200 duplicate. */
   s3Upload: (file: File, cardId: number, date: string | undefined, onProgress: (sent: number, total: number) => void,
     signal?: AbortSignal) => {
     const f = new FormData()

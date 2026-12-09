@@ -1,5 +1,5 @@
 """S3 cart batches (POST /api/s3/process) against an in-memory S3 stand-in: which keys are read, what
-is written to output_data, and that missing credentials / failed analyses are reported, never hidden."""
+is written to detection/.../uniform-detection, and that missing credentials / failed analyses are reported, never hidden."""
 import base64
 import csv
 import hashlib
@@ -18,14 +18,14 @@ from tests.test_extraction import MEDIA
 from tests.test_frame_detection import real_model  # noqa: F401  (fixture re-used)
 
 HEADER = ["cart_id", "Store Name ", "Date ", "Time Stamp ", "img name ", "confidence score ", "remark (Example)"]
-BUCKET = "yk-cctv-prediction"
-DAY = "10-2026/30-10-2026"                                    # the input day folder
+BUCKET = "ai-training-bot"
+DAY = "training_bot/10-2026/30-10-2026"                                    # the input day folder
 
 
 def out_prefix(card: int) -> str:
     """Output folder of the processing day (today, Asia/Kolkata) - never the input day."""
     t = s3.today()
-    return f"{t:%m-%Y}/{t:%d-%m-%Y}/card_{card}/output_data/"
+    return f"detection/{t:%m-%Y}/{t:%d-%m-%Y}/{card}/uniform-detection/"
 
 
 def local_sheet(batch_id: str, cart: str):
@@ -54,7 +54,7 @@ class FakeS3:
         fake = self
 
         class Pager:
-            def paginate(self, Bucket, Prefix):
+            def paginate(self, Bucket, Prefix, **kw):
                 yield {"Contents": [{"Key": k} for k in fake.objects if k.startswith(Prefix)]}
         return Pager()
 
@@ -128,9 +128,9 @@ def wait_batch(client, bid, timeout=120):
 def test_paths_and_validation(client, fake_s3):
     from datetime import date
     d = s3.parse_day("30-10-2026")
-    assert s3.input_prefix(d, "cart_78") == "10-2026/30-10-2026/cart_78/input_data/"
-    assert s3.output_prefix(d, "cart_78") == "10-2026/30-10-2026/card_78/output_data/"
-    assert s3.daily_csv_key(date(2026, 11, 8), "cart_50") == "11-2026/08-11-2026/card_50/output_data/card50_2026_11_08.csv"
+    assert s3.input_prefix(d, "cart_78") == "training_bot/10-2026/30-10-2026/78/"
+    assert s3.output_prefix(d, "cart_78") == "detection/10-2026/30-10-2026/78/uniform-detection/"
+    assert s3.daily_csv_key(date(2026, 11, 8), "cart_50") == "detection/11-2026/08-11-2026/50/uniform-detection/card50_2026_11_08.csv"
     assert d == date(2026, 10, 30) and s3.cart_name("78") == "cart_78" and s3.cart_name("cart_46") == "cart_46"
     fake_s3(FakeS3({}))
     assert client.post("/api/s3/process", json={"date": "2026-10-30", "carts": ["cart_78"]}).status_code == 422
@@ -182,11 +182,11 @@ def test_cart_batch_end_to_end(client, real_model, fake_s3, monkeypatch):  # noq
                                                               Person((300, 50, 400, 420), "non_uniform", 0.1)])
     video = (MEDIA / "dvr_grid.mp4").read_bytes()
     timed = "20261029_20261029183009_20261029183120_183009.mp4"
-    fake = fake_s3(FakeS3({f"{DAY}/cart_50/input_data/": b"",                    # folder placeholder
-                           f"{DAY}/cart_50/input_data/video1.mp4": video,          # no recording time in the name
-                           f"{DAY}/cart_50/input_data/{timed}": video,
-                           f"{DAY}/cart_50/input_data/notes.txt": b"hello",
-                           f"{DAY}/cart_46/input_data/cam1.mp4": video}))          # a cart that was not asked for
+    fake = fake_s3(FakeS3({f"{DAY}/50/": b"",                    # folder placeholder
+                           f"{DAY}/50/video1.mp4": video,          # no recording time in the name
+                           f"{DAY}/50/{timed}": video,
+                           f"{DAY}/50/notes.txt": b"hello",
+                           f"{DAY}/46/cam1.mp4": video}))          # a cart that was not asked for
     r = client.post("/api/s3/process", json={"date": "30-10-2026", "carts": ["50", "cart_78"]})
     assert r.status_code == 202, r.text
     b = wait_batch(client, r.json()["id"])
@@ -203,7 +203,7 @@ def test_cart_batch_end_to_end(client, real_model, fake_s3, monkeypatch):  # noq
     stem = daily.rsplit(".", 1)[0]
     assert fake.keys(out) == sorted([daily] + [f"{stem}_pic{i}.jpg" for i in range(1, 9)])
     assert not fake.keys("cart50")
-    assert not fake.keys(f"{DAY}/cart_50/output_data/")          # nothing in the input day's folder
+    assert not fake.keys("detection/10-2026/30-10-2026/")   # nothing under the input day          # nothing in the input day's folder
     header_csv, *csv_rows = list(csv.reader(io.StringIO(fake.objects[daily].decode())))
     assert header_csv == HEADER and len(csv_rows) == 8 and all(r[5] == "50" for r in csv_rows)
     assert [r[4] for r in csv_rows] == [f"pic{i}" for i in range(1, 9)]
@@ -226,7 +226,7 @@ def test_cart_batch_end_to_end(client, real_model, fake_s3, monkeypatch):  # noq
 
 def test_failed_analysis_is_not_non_uniform(client, fake_s3):
     """Without trained weights detection is refused: the screenshots are listed with a blank score."""
-    fake = fake_s3(FakeS3({f"{DAY}/cart_9/input_data/cam1.mp4": (MEDIA / "dvr_grid.mp4").read_bytes()}))
+    fake = fake_s3(FakeS3({f"{DAY}/9/cam1.mp4": (MEDIA / "dvr_grid.mp4").read_bytes()}))
     b = wait_batch(client, client.post("/api/s3/process", json={"date": "30-10-2026", "carts": ["cart_9"]}).json()["id"])
     (c,) = b["carts"]
     assert c["files"][0]["state"] == "failed" and "weights not found" in c["files"][0]["error"]

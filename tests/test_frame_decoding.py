@@ -196,7 +196,7 @@ def test_s3_cart_report_keeps_rows_of_a_video_with_only_unreadable_frames(client
     grey = np.full((480, 640, 3), 128, np.uint8)                               # nothing but decoder grey fill
     broken = make_video(tmp_path / "broken.mp4", [grey] * 4).read_bytes()
     fine = make_video(tmp_path / "fine.mp4", [empty_scene(90 + 30 * i) for i in range(4)]).read_bytes()
-    fake = fake_s3(FakeS3({f"{DAY}/cart_50/input_data/a_broken.mp4": broken, f"{DAY}/cart_50/input_data/b_fine.mp4": fine}))
+    fake = fake_s3(FakeS3({f"{DAY}/50/a_broken.mp4": broken, f"{DAY}/50/b_fine.mp4": fine}))
     b = wait_batch(client, client.post("/api/s3/process", json={"date": "30-10-2026", "carts": ["50"]}).json()["id"])
     c = b["carts"][0]
     assert c["state"] == "done" and c["summary"]["screenshots"] == 8 and c["summary"]["failed"] == 1
