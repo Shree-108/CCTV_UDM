@@ -10,6 +10,7 @@ Writes  s3://ai-training-bot/detection/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/uniform-
         under the SCANNED day. Same backend and S3BatchRunner as POST /api/s3/process
 (backend/extraction/s3_batch.py). Selfies already scanned are skipped, so scanning the same day again only adds
 new ones. Runs in the background: poll GET /api/v1/scan/{id}.
+POST needs header X-API-Key = SCAN_API_KEY (it writes to S3); the read-only GET does not.
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ from pydantic import BaseModel, Field
 from backend.core import s3
 from backend.core.auth import require_scan_key
 
-router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_scan_key)])   # X-API-Key = SCAN_API_KEY
+router = APIRouter(prefix="/api/v1")
 
 
 class ScanIn(BaseModel):
@@ -35,7 +36,7 @@ def runner(request: Request):
     return request.app.state.app_state.s3_batches
 
 
-@router.post("/scan", status_code=202)
+@router.post("/scan", status_code=202, dependencies=[Depends(require_scan_key)])   # X-API-Key = SCAN_API_KEY
 def scan(request: Request, body: ScanIn):
     r = runner(request)
     try:
@@ -62,6 +63,7 @@ def scan(request: Request, body: ScanIn):
 
 @router.get("/scan/{bid}")
 def get_scan(request: Request, bid: str):
+    """A scan's progress / result. Read-only, so no X-API-Key: only starting a scan (POST) writes to S3."""
     b = runner(request).get(bid)
     if not b:
         raise HTTPException(404, "Scan not found")

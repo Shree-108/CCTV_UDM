@@ -59,7 +59,7 @@ def test_layout_helpers():
 
 def test_scan_routes_need_the_api_key(client, fake_s3, ledger, monkeypatch):
     fake = fake_s3(FakeS3({f"{SCAN_DAY}/54/selfie_a.jpg": b"x"}))
-    for method, url, body in (("post", "/api/v1/scan", {"date": "2026-12-08"}), ("get", "/api/v1/scan/x", None),
+    for method, url, body in (("post", "/api/v1/scan", {"date": "2026-12-08"}),
                               ("post", "/api/s3/process", {"date": "08-12-2026", "carts": ["54"]}),
                               ("get", "/api/s3/status", None), ("get", "/api/s3/process", None)):
         call = getattr(client, method)
@@ -71,6 +71,15 @@ def test_scan_routes_need_the_api_key(client, fake_s3, ledger, monkeypatch):
     monkeypatch.setenv("SCAN_API_KEY", "")
     assert client.post("/api/v1/scan", json={"date": "2026-12-08"}).status_code == 503      # switched off
     assert fake.puts == []                                                                  # nothing written
+
+
+def test_scan_result_is_readable_without_the_key(client, fake_s3, ledger, monkeypatch):
+    fake_s3(FakeS3({f"{SCAN_DAY}/54/notes.txt": b"x"}))
+    bid = client.post("/api/v1/scan", json={"date": "2026-12-08"}).json()["id"]           # started WITH the key
+    monkeypatch.delitem(client.headers, "X-API-Key")
+    r = client.get(f"/api/v1/scan/{bid}")                                                  # read WITHOUT it
+    assert r.status_code == 200 and r.json()["id"] == bid
+    assert client.get("/api/v1/scan/nope").status_code == 404
 
 
 def test_scan_validation(client, fake_s3, ledger):

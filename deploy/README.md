@@ -128,7 +128,7 @@ Nginx basic auth / HTTPS with certbot) before real use. The S3 scan / batch API 
 
 ```bash
 curl --location 'http://<host>/api/v1/scan' --header 'Content-Type: application/json'      --header "X-API-Key: <SCAN_API_KEY>" --data '{"date": "2026-12-09"}'
-# -> {"id": "scan-...", "poll": "/api/v1/scan/scan-...", ...};  GET that path (same header) for the result
+# -> {"id": "scan-...", "poll": "/api/v1/scan/scan-...", ...};  GET that path (no key needed) for the result
 ```
 
 Reads only the `selfie` images in `s3://ai-training-bot/training_bot/<MM-YYYY>/<DD-MM-YYYY>/<cart_id>/` and writes
